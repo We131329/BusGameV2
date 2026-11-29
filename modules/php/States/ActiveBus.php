@@ -44,7 +44,7 @@ class ActiveBus extends GameState
         // A platform bus is "productive" if it's not stalled
         $productivePlatformBuses = array_filter($platformBuses, fn($b) => !$this->game->isBusStalled($b->id));
         
-        // Check if any passenger can board from hand or WR front row to ANY non-stalled bus
+        // Check if any passenger can board from hand or WR front row to ANY non-stalled bus on platform or bus in hand
         $handPassengers = array_filter($handCards, fn($c) => $c->type === 'passenger');
         $wrPassengers = $this->game->cards->getCardsInLocation('waiting_room');
         $frontWrPassengers = [];
@@ -65,7 +65,8 @@ class ActiveBus extends GameState
         }
         
         $canBoard = false;
-        foreach ($productivePlatformBuses as $bus) {
+        $candidateBuses = array_merge($productivePlatformBuses, $handBuses);
+        foreach ($candidateBuses as $bus) {
             foreach ($handPassengers as $p) {
                 if ($this->game->getBoardingError($bus->id, $p->id) === null) {
                     $canBoard = true; break 2;
@@ -96,19 +97,20 @@ class ActiveBus extends GameState
         }
 
         $garageEmpty = empty($garageBuses) && (int)$this->game->getUniqueValueFromDB("SELECT COUNT(*) FROM card WHERE card_type='bus' AND card_location='deck'") === 0;
+        $wrEmpty = empty($wrPassengers) && (int)$this->game->getUniqueValueFromDB("SELECT COUNT(*) FROM card WHERE card_type='passenger' AND card_location='deck'") === 0;
         $roundEndTriggered = (int) $this->game->getGameStateValue('round_end_trigger') !== 0;
+        $cannotPass = ($garageEmpty && $wrEmpty) || $roundEndTriggered;
 
-        // Condition for being stuck: 
-        // 1. No buses in hand to play.
-        // 2. AND No passenger (hand/WR) can board ANY bus on the platform.
-        // 3. AND Cannot use a Star to bring a matching bus.
-        $isStuck = empty($handBuses) && !$canBoard && !$canUseStarProductively;
+        // Condition for being stuck:
+        // Cannot board any passenger onto any bus (platform or hand) AND cannot use Star to call a bus.
+        // Additionally, if Passing is still allowed (!$cannotPass) and player has buses in hand or on platform, they are only stuck when they can't board AND have no buses, OR when $cannotPass is true and they cannot board.
+        $isStuck = !$canBoard && !$canUseStarProductively && (empty($handBuses) || $cannotPass);
         
         // If stuck and either garage is empty OR round end is already triggered, allow skip/trigger
-        $canTriggerEnd = $isStuck && ($garageEmpty || $roundEndTriggered);
+        $canTriggerEnd = (!$canBoard && !$canUseStarProductively) && ($garageEmpty || $roundEndTriggered);
 
         // Safety fallback: if no buses exist anywhere, player is definitely stuck
-        if (empty($handBuses) && empty($platformBuses)) {
+        if (empty($handBuses) && empty($platformBuses) && !$canUseStarProductively) {
             $canTriggerEnd = true;
         }
 
@@ -120,6 +122,8 @@ class ActiveBus extends GameState
             "departedBuses" => array_values($departedBuses),
             "hasGeneral" => $hasGeneral,
             "isStuck" => $isStuck,
+            "canBoard" => $canBoard || $canUseStarProductively,
+            "cannotPass" => $cannotPass,
             "canTriggerEnd" => $canTriggerEnd,
             "roundEndTriggeredBy" => (int) $this->game->getGameStateValue('round_end_trigger'),
         ];
@@ -437,6 +441,16 @@ class ActiveBus extends GameState
         if (!$boardingHappened) {
             $penaltyCardId = (int) ($payload['penaltyCardId'] ?? 0);
             if ($penaltyCardId > 0) {
+                $penaltyCardPre = $this->game->cards->getCard($penaltyCardId);
+                if (!$penaltyCardPre || $penaltyCardPre->location !== 'hand' || (int)$penaltyCardPre->location_arg !== $playerId || $penaltyCardPre->type !== 'passenger') {
+                    throw new UserException(clienttranslate("You must select a valid passenger card from your hand for the penalty"));
+                }
+                $currentHandCards = $this->game->cards->getCardsInLocation('hand', $playerId);
+                $hasNonLoverPassenger = !empty(array_filter($currentHandCards, fn($c) => $c->type === 'passenger' && ($c->type_arg % 10) !== PASSENGER_LOVERS));
+                if ($hasNonLoverPassenger && ($penaltyCardPre->type_arg % 10) === PASSENGER_LOVERS) {
+                    throw new UserException(clienttranslate("You cannot place a Lover card into the Unhappy pile when you have other passengers"));
+                }
+
                 $this->game->cards->moveCard($penaltyCardId, 'unhappies', $playerId);
                 Game::DbQuery("UPDATE player SET player_unhappy_points = player_unhappy_points + 1 WHERE player_id = $playerId");
                 $penaltyCard = $this->game->cards->getCard($penaltyCardId);

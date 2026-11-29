@@ -219,6 +219,7 @@ export class Game {
 
     getPendingDrunkardBusInfo() {
         if (!this.draftManager?.turnDraft?.busAction?.busId) return null;
+        if (this.isCorrupterPending()) return null;
         const activeBusId = Number(this.draftManager.turnDraft.busAction.busId);
         const candidateBusIds = [];
         if (this.draftManager.turnDraft.boardHandBusMap) {
@@ -348,6 +349,84 @@ export class Game {
         return handPassengers.some(card => this.getEligibleBusesForHandCard(Number(card.id)).length > 0);
     }
 
+    canBusAcceptAnyBoarding(busId) {
+        const bId = Number(busId);
+        if (!bId || this.isBusStalled(bId)) return false;
+
+        const busTypeArg = this.getCardTypeArg(bId);
+        if (!busTypeArg) return false;
+        const busColor = Math.floor(busTypeArg / 10);
+        const busCapacity = busTypeArg % 10;
+
+        let currentOccupancy = 0;
+        document.querySelectorAll('.buu_card.buu_passenger').forEach(el => {
+            const origParent = el.dataset.originalParent || (el.parentElement ? el.parentElement.id : '');
+            if (origParent === `bus-${bId}-inner`) {
+                const ability = this.getCardTypeArg(el.dataset.id) % 10;
+                const cap = (this.gamedatas?.passenger_types && this.gamedatas.passenger_types[ability])
+                    ? this.gamedatas.passenger_types[ability].capacity
+                    : 1;
+                currentOccupancy += cap;
+            }
+        });
+
+        const canPassengerBoard = (typeArg) => {
+            const cColor = Math.floor(typeArg / 10);
+            const ability = typeArg % 10;
+            const cap = (this.gamedatas?.passenger_types && this.gamedatas.passenger_types[ability])
+                ? this.gamedatas.passenger_types[ability].capacity
+                : 1;
+            if (cColor !== busColor && ability !== 6) return false;
+            if (ability !== 3 && (currentOccupancy + cap > busCapacity)) return false;
+            return true;
+        };
+
+        // Check front of each column in Waiting Room
+        for (let col = 1; col <= 2; col++) {
+            let frontEl = null;
+            let frontRow = 0;
+            document.querySelectorAll('#waiting-room .buu_card.buu_passenger').forEach(el => {
+                const elCol = parseInt(el.style.gridColumn || el.dataset.originalGridColumn || '0', 10);
+                const elRow = parseInt(el.style.gridRow || el.dataset.originalGridRow || '0', 10);
+                if (elCol === col && elRow > frontRow) {
+                    frontRow = elRow;
+                    frontEl = el;
+                }
+            });
+            if (frontEl && canPassengerBoard(this.getCardTypeArg(frontEl.dataset.id))) {
+                return true;
+            }
+        }
+
+        // Check hand passengers for this bus
+        const handPassengers = Array.from(document.querySelectorAll('#my-hand-passengers .buu_card.buu_passenger'));
+        if (handPassengers.some(el => canPassengerBoard(this.getCardTypeArg(el.dataset.id)))) {
+            return true;
+        }
+
+        // Also check if a Baby in hand can board ANY non-stalled bus currently on the platform when this bus is selected
+        const babiesInHand = handPassengers.filter(el => (this.getCardTypeArg(el.dataset.id) % 10) === 8);
+        if (babiesInHand.length > 0) {
+            const platformBusIds = this.getPlatformBusIds();
+            if (!platformBusIds.includes(bId)) platformBusIds.push(bId);
+            for (const babyEl of babiesInHand) {
+                const babyColor = Math.floor(this.getCardTypeArg(babyEl.dataset.id) / 10);
+                for (const pBusId of platformBusIds) {
+                    if (this.isBusStalled(pBusId)) continue;
+                    const pBusTypeArg = this.getCardTypeArg(pBusId);
+                    const pBusColor = Math.floor(pBusTypeArg / 10);
+                    const pBusCap = pBusTypeArg % 10;
+                    const { occupancy } = this.getBusOccupancy(pBusId);
+                    if (babyColor === pBusColor && (occupancy + 1 <= pBusCap)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     canSkipHandBoarding() {
         if (!this.draftManager?.turnDraft?.busAction || this.draftManager?.turnDraft?.handSkipped) return false;
         if (this.isCorrupterPending()) return false;
@@ -358,6 +437,14 @@ export class Game {
         if (!depInfo.departs && !depInfo.isStalled) {
             const eligibleWrIds = this.getEligibleWaitingRoomPassengerIds(busId);
             if (eligibleWrIds.length > 0) return false;
+        }
+
+        // If cannotPass is active and no passenger has boarded yet (and no Star was used), the player MUST board at least 1 passenger from hand!
+        const cannotPass = Boolean(this.activeBus?.args?.cannotPass);
+        const isStar = this.draftManager.turnDraft.busAction.type === 'use_star';
+        const boardedCount = (this.draftManager.turnDraft.boardWaitingRoom || []).length + (this.draftManager.turnDraft.boardHand || []).length;
+        if (cannotPass && !isStar && boardedCount === 0) {
+            return false;
         }
 
         return this.hasEligibleHandPassengers();
@@ -396,6 +483,17 @@ export class Game {
         return this.isCorrupterPending();
     }
 
+    getEligiblePenaltyHandIds() {
+        const refillIds = (this.draftManager?.turnDraft?.refillCardIds || []).map(Number);
+        const handPassengers = Array.from(document.querySelectorAll('#my-hand-passengers .buu_card.buu_passenger'))
+            .filter(el => !refillIds.includes(Number(el.dataset.id)));
+        if (handPassengers.length === 0) return [];
+
+        const nonLovers = handPassengers.filter(el => (this.getCardTypeArg(el.dataset.id) % 10) !== 2);
+        const eligibleEls = nonLovers.length > 0 ? nonLovers : handPassengers;
+        return eligibleEls.map(el => Number(el.dataset.id));
+    }
+
     isPenaltyRequired() {
         if (!this.draftManager?.turnDraft?.busAction || !this.draftManager?.turnDraft?.busAction?.busId) return false;
         const isStar = this.draftManager.turnDraft.busAction.type === 'use_star';
@@ -413,12 +511,34 @@ export class Game {
         const hasHand = this.hasEligibleHandPassengers();
         if (!handSkipped && hasHand) return false;
 
-        const refillIds = (this.draftManager.turnDraft.refillCardIds || []).map(Number);
-        const handBuses = Array.from(document.querySelectorAll('#my-hand-buses .buu_card.buu_bus'))
-            .filter(el => !refillIds.includes(Number(el.dataset.id))).length;
-        const handPassengers = Array.from(document.querySelectorAll('#my-hand-passengers .buu_card.buu_passenger'))
-            .filter(el => !refillIds.includes(Number(el.dataset.id))).length;
-        return (handBuses + handPassengers) > 0;
+        return this.getEligiblePenaltyHandIds().length > 0;
+    }
+
+    getFrontWaitingRoomRefillIds() {
+        const refillIds = (this.draftManager?.turnDraft?.refillCardIds || []).map(Number);
+        const allBoardedIds = this.getAllBoardedPassengerIds();
+        const frontIds = [];
+
+        for (let col = 1; col <= 2; col++) {
+            let frontEl = null;
+            let maxRow = 0;
+
+            document.querySelectorAll('#waiting-room .buu_card.buu_passenger').forEach(el => {
+                const id = Number(el.dataset.id);
+                if (refillIds.includes(id) || allBoardedIds.includes(id)) return;
+                const elCol = parseInt(el.style.gridColumn || el.dataset.originalGridColumn || '0', 10);
+                const elRow = parseInt(el.style.gridRow || el.dataset.originalGridRow || '0', 10);
+                if (elCol === col && elRow > maxRow) {
+                    maxRow = elRow;
+                    frontEl = el;
+                }
+            });
+
+            if (frontEl) {
+                frontIds.push(Number(frontEl.dataset.id));
+            }
+        }
+        return frontIds;
     }
 
     getBottomGarageBusId() {
@@ -556,16 +676,28 @@ export class Game {
 
         // 1. Initial Bus Selection Phase
         if (!this.draftManager.turnDraft.busAction || !this.draftManager.turnDraft.busAction.busId) {
+            if (this.activeBus?.args?.canTriggerEnd && !this.activeBus?.args?.canBoard) {
+                this.bga.statusBar.setTitle(_('${you} cannot board any passenger! Click End Round / Skip Turn'));
+                return;
+            }
+            const cannotPass = Boolean(this.activeBus?.args?.cannotPass);
             this.bga.statusBar.setTitle(_('${you} must select a bus from your hand or the platform'));
-            document.querySelectorAll('#my-hand-buses .buu_card.buu_bus').forEach(el => el.classList.add('buu_selectable'));
+            document.querySelectorAll('#my-hand-buses .buu_card.buu_bus').forEach(el => {
+                const bId = Number(el.dataset.id);
+                if (!cannotPass || this.canBusAcceptAnyBoarding(bId)) {
+                    el.classList.add('buu_selectable');
+                } else {
+                    el.classList.add('buu_unselectable-visual');
+                }
+            });
             document.querySelectorAll('#my-hand-passengers .buu_card.buu_passenger').forEach(el => {
                 if ((this.getCardTypeArg(el.dataset.id) % 10) === 4) {
                     el.classList.add('buu_selectable');
                 }
             });
             document.querySelectorAll('#platform .buu_card.buu_bus').forEach(el => {
-                const busId = Number(el.dataset.id);
-                if (!this.isBusStalled(busId)) {
+                const bId = Number(el.dataset.id);
+                if (!this.isBusStalled(bId) && (!cannotPass || this.canBusAcceptAnyBoarding(bId))) {
                     el.classList.add('buu_selectable');
                 } else {
                     el.classList.add('buu_unselectable-visual');
@@ -709,16 +841,28 @@ export class Game {
             });
 
             if (eligibleCount > 0) {
-                this.bga.statusBar.setTitle(_('${you} may select passengers from your Hand to board the bus (or click Skip)'));
+                if (this.canSkipHandBoarding()) {
+                    this.bga.statusBar.setTitle(_('${you} may select passengers from your Hand to board the bus (or click Finish boarding)'));
+                } else {
+                    this.bga.statusBar.setTitle(_('${you} must select a passenger from your Hand to board the bus'));
+                }
                 return;
             }
         }
 
         // 7. Penalty Phase (if no boarding happened)
         if (this.isPenaltyRequired() && !this.draftManager.turnDraft.penaltyCardId) {
-            this.bga.statusBar.setTitle(_('${you} had no passengers board this turn! Select 1 card from your hand to discard to Unhappies as a penalty'));
-            document.querySelectorAll('#my-hand-passengers .buu_card').forEach(el => el.classList.add('buu_selectable'));
-            document.querySelectorAll('#my-hand-buses .buu_card').forEach(el => el.classList.add('buu_selectable'));
+            this.bga.statusBar.setTitle(_('${you} had no passengers board this turn! Select 1 passenger from your hand to discard to Unhappies as a penalty'));
+            const eligiblePenaltyIds = this.getEligiblePenaltyHandIds();
+            document.querySelectorAll('#my-hand-passengers .buu_card').forEach(el => {
+                const cId = Number(el.dataset.id);
+                if (eligiblePenaltyIds.includes(cId)) {
+                    el.classList.add('buu_selectable');
+                } else {
+                    el.classList.add('buu_unselectable-visual');
+                }
+            });
+            document.querySelectorAll('#my-hand-buses .buu_card').forEach(el => el.classList.add('buu_unselectable-visual'));
             return;
         }
 
@@ -741,16 +885,13 @@ export class Game {
         const domGarageBuses = Array.from(document.querySelectorAll('#garage .buu_card.buu_bus')).map(el => Number(el.dataset.id));
         const domWrPassengers = Array.from(document.querySelectorAll('#waiting-room .buu_card.buu_passenger')).map(el => Number(el.dataset.id));
 
-        const availableGarageBuses = domGarageBuses.length > 0 
-            ? domGarageBuses.filter(id => !refillIds.includes(id)).length
-            : (this.gamedatas?.garage || []).filter(c => !refillIds.includes(Number(c.id))).length;
+        const availableGarageBuses = domGarageBuses.filter(id => !refillIds.includes(id)).length;
+        const availableWrPassengers = domWrPassengers.filter(id => !refillIds.includes(id) && !allBoardedIds.includes(id)).length;
 
-        const availableWrPassengers = domWrPassengers.length > 0
-            ? domWrPassengers.filter(id => !refillIds.includes(id) && !allBoardedIds.includes(id)).length
-            : (this.gamedatas?.waiting_room || []).filter(c => !refillIds.includes(Number(c.id)) && !allBoardedIds.includes(Number(c.id))).length;
-
-        const canRefillBus = missingBuses > 0 && availableGarageBuses > 0;
-        const canRefillPassenger = missingPassengers > 0 && availableWrPassengers > 0;
+        const neededBuses = Math.min(missingBuses, availableGarageBuses);
+        const neededPassengers = Math.min(missingPassengers, availableWrPassengers);
+        const canRefillBus = neededBuses > 0;
+        const canRefillPassenger = neededPassengers > 0;
 
         const busColorId = Math.floor(this.getCardTypeArg(busId) / 10);
         const busColorName = this.getColorName(busColorId) || '';
@@ -759,7 +900,19 @@ export class Game {
             : '';
 
         if (canRefillBus || canRefillPassenger) {
-            this.bga.statusBar.setTitle(stalledPrefix + _('${you} may select cards from Garage or Waiting Room to refill your hand'));
+            let refillTitle = '';
+            if (canRefillBus && canRefillPassenger) {
+                refillTitle = _('${you} must select ${y} Bus card(s) from the Garage and ${z} Traveler(s) from the Waiting Room to refill your hand')
+                    .replace('${y}', neededBuses)
+                    .replace('${z}', neededPassengers);
+            } else if (canRefillBus) {
+                refillTitle = _('${you} must select ${y} Bus card(s) from the Garage to refill your hand')
+                    .replace('${y}', neededBuses);
+            } else {
+                refillTitle = _('${you} must select ${z} Traveler(s) from the Waiting Room to refill your hand')
+                    .replace('${z}', neededPassengers);
+            }
+            this.bga.statusBar.setTitle(stalledPrefix + refillTitle);
             
             if (canRefillBus) {
                 const bottomBusId = this.getBottomGarageBusId();
@@ -773,9 +926,14 @@ export class Game {
                 });
             }
             if (canRefillPassenger) {
+                const frontWrIds = this.getFrontWaitingRoomRefillIds();
                 document.querySelectorAll('#waiting-room .buu_card.buu_passenger').forEach(el => {
                     const id = Number(el.dataset.id);
-                    if (!refillIds.includes(id) && !allBoardedIds.includes(id)) el.classList.add('buu_selectable');
+                    if (frontWrIds.includes(id)) {
+                        el.classList.add('buu_selectable');
+                    } else {
+                        el.classList.add('buu_unselectable-visual');
+                    }
                 });
             }
             return;
@@ -796,8 +954,9 @@ export class Game {
         this.bga.gameArea.getElement().insertAdjacentHTML('beforeend', `
             <div id="bus-game-container">
                 <div id="top-side">
-                    <h3>My Hand</h3>
+                    <h3>${_("My Hand")}</h3>
                     <div id="hand-container" class="buu_hand-container">
+                        <button id="order-hand-btn" type="button" class="buu_order-hand-btn"><i class="fa fa-sort-amount-desc"></i> ${_("Order")}</button>
                         <div id="my-hand-passengers" class="buu_hand-zone"></div>
                         <div id="my-hand-buses" class="buu_hand-zone"></div>
                     </div>
@@ -873,6 +1032,15 @@ export class Game {
         // Render initial cards
         this.renderCards(gamedatas);
         this.updateDeckVisuals(gamedatas.deck_counts);
+        this.updateStalledLoversVisuals();
+
+        const orderHandBtn = document.getElementById('order-hand-btn');
+        if (orderHandBtn) {
+            orderHandBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                this.orderHandPassengers();
+            });
+        }
 
         // Setup help button
         this.setupHelp();
@@ -882,6 +1050,132 @@ export class Game {
 
         this.setupTooltips();
 
+    }
+
+    orderHandPassengers() {
+        const container = document.getElementById('my-hand-passengers');
+        if (!container) return;
+        const cards = Array.from(container.querySelectorAll('.buu_card.buu_passenger'));
+        if (cards.length <= 1) return;
+
+        const colorCounts = {};
+        const colorFirstSeen = {};
+        cards.forEach((el, idx) => {
+            const typeArg = this.getCardTypeArg(el.dataset.id);
+            const color = Math.floor(typeArg / 10);
+            colorCounts[color] = (colorCounts[color] || 0) + 1;
+            if (colorFirstSeen[color] === undefined) {
+                colorFirstSeen[color] = idx;
+            }
+        });
+
+        cards.sort((a, b) => {
+            const typeArgA = this.getCardTypeArg(a.dataset.id);
+            const typeArgB = this.getCardTypeArg(b.dataset.id);
+            const colorA = Math.floor(typeArgA / 10);
+            const colorB = Math.floor(typeArgB / 10);
+            const countDiff = (colorCounts[colorB] || 0) - (colorCounts[colorA] || 0);
+            if (countDiff !== 0) return countDiff;
+            if (colorA !== colorB) return (colorFirstSeen[colorA] || 0) - (colorFirstSeen[colorB] || 0);
+            return (typeArgA % 10) - (typeArgB % 10);
+        });
+
+        cards.forEach(el => container.appendChild(el));
+    }
+
+    updateStalledLoversVisuals() {
+        document.querySelectorAll('.buu_card.buu_stalled-lover').forEach(el => {
+            el.classList.remove('buu_stalled-lover');
+        });
+
+        document.querySelectorAll('#platform .buu_bus-stack').forEach(stackEl => {
+            if (stackEl.style.display === 'none') return;
+            const busId = Number(stackEl.id.replace('bus-stack-', ''));
+            if (!busId) return;
+
+            const isStalled = this.isBusStalled(busId);
+            const busEl = document.getElementById(`card-${busId}`);
+            if (busEl) {
+                busEl.classList.toggle('buu_stalled-visual', isStalled);
+            }
+            if (!isStalled) return;
+
+            const innerEl = document.getElementById(`bus-${busId}-inner`);
+            if (!innerEl) return;
+
+            const cardEls = Array.from(innerEl.querySelectorAll('.buu_card.buu_passenger'));
+            const loverEls = cardEls.filter(el => (this.getCardTypeArg(el.dataset.id) % 10) === 2);
+            if (loverEls.length > 0 && (loverEls.length % 2 !== 0)) {
+                const lastLoverEl = loverEls[loverEls.length - 1];
+                if (innerEl.lastElementChild !== lastLoverEl) {
+                    innerEl.appendChild(lastLoverEl);
+                }
+                lastLoverEl.classList.add('buu_stalled-lover');
+            }
+        });
+    }
+
+    showBusDepartedPopup(busId, passengerIds = []) {
+        const bId = Number(busId);
+        const busTypeArg = this.getCardTypeArg(bId);
+        const busColorId = Math.floor(busTypeArg / 10);
+        const busCap = busTypeArg % 10;
+        const colorName = (this.getColorName(busColorId) || '').toUpperCase();
+
+        const colorThemes = {
+            1: { bg: '#2980b9', border: '#1a5276', badge: '#3498db' }, // Blue
+            2: { bg: '#c0392b', border: '#7b241c', badge: '#e74c3c' }, // Red
+            3: { bg: '#27ae60', border: '#196f3d', badge: '#2ecc71' }, // Green
+            4: { bg: '#d4ac0d', border: '#9a7d0a', badge: '#f1c40f' }, // Yellow
+        };
+        const theme = colorThemes[busColorId] || { bg: '#2c3e50', border: '#1a252f', badge: '#34495e' };
+
+        const existing = document.getElementById('buu-departed-popup');
+        if (existing) {
+            if (existing._hideTimer) clearTimeout(existing._hideTimer);
+            existing.remove();
+        }
+
+        const pIds = Array.isArray(passengerIds) ? passengerIds : [];
+        const passengersHtml = pIds.map(pId => {
+            const pTypeArg = this.getCardTypeArg(pId);
+            const pColor = Math.floor(pTypeArg / 10);
+            const pArg = pTypeArg % 10;
+            return `<div class="buu_card buu_passenger buu_color-${pColor} buu_arg-${pArg} buu_popup-mini-card"></div>`;
+        }).join('');
+
+        const busMiniHtml = busTypeArg
+            ? `<div class="buu_card buu_bus buu_color-${busColorId} buu_arg-${busCap} buu_popup-mini-bus"></div>`
+            : '';
+
+        const titleText = colorName
+            ? _('${color} BUS DEPARTED!').replace('${color}', colorName)
+            : _('BUS DEPARTED!');
+
+        const popupHtml = `
+            <div id="buu-departed-popup" class="buu_departed-popup" style="background: ${theme.bg}; border-color: ${theme.border};">
+                <div class="buu_departed-popup-header">${titleText}</div>
+                <div class="buu_departed-popup-body">
+                    ${busMiniHtml}
+                    <div class="buu_departed-popup-passengers">${passengersHtml}</div>
+                </div>
+            </div>
+        `;
+
+        document.body.insertAdjacentHTML('beforeend', popupHtml);
+        const popupEl = document.getElementById('buu-departed-popup');
+        if (popupEl) {
+            popupEl.addEventListener('click', () => {
+                if (popupEl._hideTimer) clearTimeout(popupEl._hideTimer);
+                popupEl.remove();
+            });
+            popupEl._hideTimer = setTimeout(() => {
+                popupEl.classList.add('buu_departed-popup-fadeout');
+                setTimeout(() => {
+                    if (popupEl && popupEl.parentNode) popupEl.remove();
+                }, 250);
+            }, 1450);
+        }
     }
 
     updateDeckVisuals(deckCounts) {
@@ -1178,6 +1472,18 @@ export class Game {
             });
             return;
         }
+        if (containerId === 'waiting-room' && selectable) {
+            const frontIds = this.getFrontWaitingRoomRefillIds();
+            document.querySelectorAll('#waiting-room .buu_card').forEach(el => {
+                el.classList.remove('buu_selectable', 'buu_unselectable-visual');
+                if (frontIds.includes(Number(el.dataset.id))) {
+                    el.classList.add('buu_selectable');
+                } else {
+                    el.classList.add('buu_unselectable-visual');
+                }
+            });
+            return;
+        }
 
         const selector = containerId ? `#${containerId} .buu_card` : '.buu_card';
         document.querySelectorAll(selector).forEach(el => {
@@ -1420,6 +1726,10 @@ export class Game {
             });
         }
 
+        const isMe = playerId == this.getCurrentPlayerId();
+        if (!isMe) {
+            this.showBusDepartedPopup(args.bus_id, args.passenger_ids || []);
+        }
         this.bga.sounds.play('move');
     }
 
@@ -1504,6 +1814,7 @@ export class Game {
 
         this.clearDraftDataset(handEl);
         this.clearDraftDataset(targetEl);
+        this.updateStalledLoversVisuals();
         this.bga.sounds.play('move');
     }
 
@@ -1633,6 +1944,10 @@ export class Game {
             });
         }
 
+        const isMe = playerId == this.getCurrentPlayerId();
+        if (!isMe) {
+            this.showBusDepartedPopup(busId, args.passenger_ids || []);
+        }
         this.bga.sounds.play('move');
     }
 
@@ -1849,6 +2164,7 @@ export class Game {
                     inner.appendChild(pEl);
                 }
             });
+            this.updateStalledLoversVisuals();
             this.bga.sounds.play('move');
         }
     }

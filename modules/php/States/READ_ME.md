@@ -6,10 +6,10 @@ Each file in this directory defines a state class in the `Bga\Games\BUUUUUUUS\St
 
 | State ID | Class | Type | Purpose |
 | :-: | :--- | :--- | :--- |
-| **11** | `ActiveBus.php` | `ACTIVE_PLAYER` | Main turn entry state. Calculates stuck/end-of-round conditions (`getArgs`, `actTriggerEnd`) and processes full turn drafts atomically via `actConfirmTurn($actionsJson)`. |
+| **11** | `ActiveBus.php` | `ACTIVE_PLAYER` | Main turn entry state. Calculates stuck/end-of-round & `cannotPass` conditions (`getArgs`, `actTriggerEnd`) and processes full turn drafts atomically via `actConfirmTurn($actionsJson)`. |
 | **12** | `WaitingRoom.php` | `ACTIVE_PLAYER` | Waiting Room boarding validation, Baby boarding priority, and zombie fallback. |
 | **13** | `TravelersHand.php` | `ACTIVE_PLAYER` | Hand passenger boarding state and zombie fallback. |
-| **14** | `Penalty.php` | `ACTIVE_PLAYER` | Penalty discard state when no passengers boarded during a turn. |
+| **14** | `Penalty.php` | `ACTIVE_PLAYER` | Penalty discard state when no passengers boarded during a turn (restricts Bus cards and Lover cards). |
 | **15** | `RefillHand.php` | `ACTIVE_PLAYER` | Hand refill state (up to 2 buses from Garage and 7 passengers from Waiting Room). |
 | **16** | `CorrupterSwap.php` | `ACTIVE_PLAYER` | Corrupter ability card swap resolution. |
 | **17** | `DrunkardChoice.php` | `ACTIVE_PLAYER` | Drunkard departure victim selection resolution. |

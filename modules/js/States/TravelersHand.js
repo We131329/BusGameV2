@@ -115,7 +115,7 @@ export class TravelersHand {
             this.bga.statusBar.addActionButton(_('Confirm'), () => this.onConfirm());
             this.bga.statusBar.addActionButton(_('Cancel'), () => this.onCancel(), { color: 'gray' });
         } else {
-            this.bga.statusBar.addActionButton(_('Skip'), () => this.onSkip(), { color: 'gray' });
+            this.bga.statusBar.addActionButton(_('Finish boarding'), () => this.onSkip(), { color: 'gray' });
         }
     }
 

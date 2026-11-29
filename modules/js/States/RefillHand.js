@@ -39,15 +39,19 @@ export class RefillHand {
         const neededBuses = (this.args?.missingBuses || 0) - selectedBuses;
         const neededPassengers = (this.args?.missingPassengers || 0) - selectedPassengers;
 
-        let msg = _('${you} must refill your hand: ');
-        let requirements = [];
-        if (neededBuses > 0) requirements.push(_('${n} more bus(es)').replace('${n}', neededBuses));
-        if (neededPassengers > 0) requirements.push(_('${n} more passenger(s)').replace('${n}', neededPassengers));
-        
-        if (requirements.length === 0) {
-            msg = _('${you} have selected all required cards. Click Confirm.');
+        let msg = '';
+        if (neededBuses > 0 && neededPassengers > 0) {
+            msg = _('${you} must select ${y} Bus card(s) from the Garage and ${z} Traveler(s) from the Waiting Room to refill your hand')
+                .replace('${y}', neededBuses)
+                .replace('${z}', neededPassengers);
+        } else if (neededBuses > 0) {
+            msg = _('${you} must select ${y} Bus card(s) from the Garage to refill your hand')
+                .replace('${y}', neededBuses);
+        } else if (neededPassengers > 0) {
+            msg = _('${you} must select ${z} Traveler(s) from the Waiting Room to refill your hand')
+                .replace('${z}', neededPassengers);
         } else {
-            msg += requirements.join(' ' + _('and') + ' ');
+            msg = _('${you} have selected all required cards. Click Confirm.');
         }
 
         this.bga.statusBar.setTitle(msg);

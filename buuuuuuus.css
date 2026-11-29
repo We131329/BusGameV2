@@ -32,6 +32,7 @@
 }
 
 .buu_hand-container {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     gap: 15px;
@@ -40,6 +41,37 @@
     border-radius: 8px;
     border: 1px solid #ccc;
     min-height: 150px;
+}
+
+.buu_order-hand-btn {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    width: auto !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #3498db;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: bold;
+    line-height: 1.2;
+    cursor: pointer;
+    z-index: 20;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.buu_order-hand-btn:hover {
+    background: #2980b9;
+    transform: translateY(-1px);
+}
+
+.buu_order-hand-btn:active {
+    transform: translateY(0);
 }
 
 .buu_hand-zone {
@@ -72,12 +104,12 @@
 #platform {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    grid-template-rows: repeat(2, auto);
-    gap: 12px;
+    grid-auto-rows: minmax(280px, auto);
+    gap: 15px 12px;
     background: #B6DCFC;
     border-radius: 8px;
     padding: 12px;
-    min-height: 240px;
+    min-height: 585px;
     border: 2px solid #555;
     justify-items: center;
     align-items: start;
@@ -174,25 +206,46 @@
     transform: translate(-50%, -50%) scale(1);
 }
 
+/* Always show deck count badge on responsive / tablet / mobile & touch devices */
+@media (max-width: 1024px), (hover: none), (pointer: coarse) {
+    .buu_deck-count-badge {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
+}
+
 /* Responsive Layout - Preserving 3 columns layout on all screens */
 @media (max-width: 900px) {
     #bottom-layout {
-        grid-template-columns: 200px 1fr 150px;
-        gap: 8px;
+        grid-template-columns: 195px 1fr 140px;
+        gap: 6px;
     }
 
     #garage,
     #right-side .buu_deck-slot {
-        width: 95%;
+        width: 100%;
     }
 
     #bus-game-container {
-        padding: 8px;
+        padding: 6px;
     }
 
     #platform {
-        gap: 6px;
+        grid-template-columns: repeat(2, 1fr);
+        grid-auto-rows: minmax(280px, auto);
+        gap: 12px 6px;
         padding: 6px;
+        min-height: 585px;
+    }
+
+    .buu_hand-container {
+        gap: 8px;
+        padding: 8px;
+    }
+
+    .buu_hand-zone {
+        gap: 4px;
+        padding: 4px;
     }
 
     #help-button {
@@ -390,7 +443,14 @@
 .buu_bus-stack {
     position: relative;
     width: 130px;
-    height: 90px;
+    min-height: 280px;
+}
+
+.buu_bus-stack > .buu_card.buu_bus,
+.buu_bus-stack > .buu_card.buu_bus:hover,
+.buu_bus-stack > .buu_card.buu_bus.buu_selectable,
+.buu_bus-stack > .buu_card.buu_bus.buu_selected {
+    z-index: 10 !important;
 }
 
 .buu_bus-inner {
@@ -402,18 +462,35 @@
     width: 100%;
     background: transparent;
     padding: 0;
-    z-index: 30; /* Higher than bus card (z-index 11) and toggle (z-index 20) */
+    z-index: 60;
     align-items: center;
+    pointer-events: none;
 }
 
 /* Default state: Accordion (overlapping) */
 .buu_bus-inner .buu_card {
     margin-top: -105px; 
-    z-index: 31; /* Even higher to ensure it's on top of EVERYTHING else in the stack */
+    z-index: 61;
+    pointer-events: auto;
+}
+
+.buu_bus-inner .buu_card:hover {
+    z-index: 120;
 }
 
 .buu_bus-inner .buu_card:first-child {
     margin-top: 45px; /* Halfway down the 90px-high bus card */
+}
+
+.buu_bus-inner .buu_card.buu_stalled-lover {
+    transform: rotate(90deg);
+    margin-top: -85px;
+    z-index: 75;
+    outline: 3px dashed #e74c3c;
+}
+
+.buu_bus-inner .buu_card.buu_stalled-lover:first-child {
+    margin-top: 45px;
 }
 
 /* Expanded state: Extended (no overlap) */
@@ -425,11 +502,17 @@
     width: auto;
     min-width: 110px;
     z-index: 1000; /* On top of other buses when expanded */
+    pointer-events: auto;
 }
 
 .buu_bus-inner.buu_expanded .buu_card {
     margin-top: 10px;
     z-index: 1001;
+}
+
+.buu_bus-inner.buu_expanded .buu_card.buu_stalled-lover {
+    margin-top: 25px;
+    margin-bottom: 15px;
 }
 
 .buu_bus-inner.buu_expanded .buu_card:first-child {
@@ -447,7 +530,7 @@
     color: white;
     border: none;
     cursor: pointer;
-    z-index: 50; /* Above the bus card but potentially below expanded content if needed, but 50 is safe for the button */
+    z-index: 70;
 }
 
 /* Tables and Panels */
@@ -603,4 +686,81 @@
     outline: 4px solid #f39c12 !important;
     box-shadow: 0 0 12px #f39c12 !important;
     animation: none !important;
+}
+
+/* Bus Departed Floating Popup */
+.buu_departed-popup {
+    position: fixed;
+    top: 22%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 9500;
+    border: 4px solid #1a252f;
+    border-radius: 14px;
+    padding: 14px 22px;
+    color: #fff;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    animation: buuDepartedPopIn 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+}
+
+.buu_departed-popup-fadeout {
+    opacity: 0;
+    transform: translate(-50%, -58%) scale(0.92);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.buu_departed-popup-header {
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+    text-align: center;
+}
+
+.buu_departed-popup-body {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: rgba(255, 255, 255, 0.16);
+    padding: 8px 12px;
+    border-radius: 10px;
+}
+
+.buu_departed-popup-passengers {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.buu_popup-mini-bus {
+    width: 91px !important;
+    height: 63px !important;
+    cursor: default !important;
+    pointer-events: none;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.buu_popup-mini-card {
+    width: 54px !important;
+    height: 78px !important;
+    cursor: default !important;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+@keyframes buuDepartedPopIn {
+    0% {
+        opacity: 0;
+        transform: translate(-50%, -40%) scale(0.75);
+    }
+    100% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
 }

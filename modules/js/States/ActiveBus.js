@@ -20,15 +20,8 @@ export class ActiveBus {
             this.refreshSelectability();
         }
 
-        // Visual feedback for stalled buses
-        document.querySelectorAll('#platform .buu_card.buu_bus').forEach(el => {
-            const busId = el.dataset.id;
-            if (this.game.isBusStalled(busId)) {
-                el.classList.add('buu_stalled-visual');
-            } else {
-                el.classList.remove('buu_stalled-visual');
-            }
-        });
+        // Visual feedback for stalled buses and unpaired Lover rotation
+        this.game.updateStalledLoversVisuals();
     }
 
     getHandStars() {
@@ -60,6 +53,8 @@ export class ActiveBus {
             } else {
                 this.bga.statusBar.setTitle(_('${you} must select a matching bus from Garage or Departed buses'));
             }
+        } else if (this.args && this.args.canTriggerEnd && !this.args.canBoard) {
+            this.bga.statusBar.setTitle(_('${you} cannot board any passenger! Click End Round / Skip Turn'));
         } else {
             this.bga.statusBar.setTitle(_('${you} must select a bus from your hand or the platform'));
         }
@@ -68,6 +63,11 @@ export class ActiveBus {
     refreshSelectability() {
         this.game.setSelectable('bus', false);
         this.game.setSelectable('passenger', false);
+
+        if (this.args && this.args.canTriggerEnd && !this.args.canBoard) {
+            return;
+        }
+        const cannotPass = Boolean(this.args && this.args.cannotPass);
 
         if (this.starAbilityActive) {
             // Keep stars in hand selectable so player can switch or deselect
@@ -92,7 +92,14 @@ export class ActiveBus {
                 }
             }
         } else {
-            this.game.setSelectable('bus', true, 'my-hand-buses');
+            document.querySelectorAll('#my-hand-buses .buu_card.buu_bus').forEach(el => {
+                const bId = Number(el.dataset.id);
+                if (!cannotPass || this.game.canBusAcceptAnyBoarding(bId)) {
+                    el.classList.add('buu_selectable');
+                } else {
+                    el.classList.add('buu_unselectable-visual');
+                }
+            });
             this.getHandStars().forEach(s => {
                 const el = document.getElementById(`card-${s.id}`);
                 if (el) el.classList.add('buu_selectable');
@@ -105,10 +112,10 @@ export class ActiveBus {
             }
 
             platformBuses.forEach(el => {
-                const busId = el.dataset.id;
+                const busId = Number(el.dataset.id);
                 const isStalled = this.game.isBusStalled(busId);
                 
-                if (!isStalled) {
+                if (!isStalled && (!cannotPass || this.game.canBusAcceptAnyBoarding(busId))) {
                     el.classList.add('buu_selectable');
                 } else {
                     el.classList.add('buu_unselectable-visual');
@@ -216,7 +223,8 @@ export class ActiveBus {
 
         // 3. Penalty Phase (if no boarding happened)
         if (this.game.isPenaltyRequired() && !this.game.draftManager.turnDraft.penaltyCardId) {
-            if (parentId === 'my-hand-passengers' || parentId === 'my-hand-buses') {
+            const eligiblePenaltyIds = this.game.getEligiblePenaltyHandIds();
+            if (parentId === 'my-hand-passengers' && eligiblePenaltyIds.includes(Number(cardId))) {
                 this.game.draftManager.recordPenalty(cardId);
                 this.game.draftManager.updateVisuals();
                 this.updateButtons();
@@ -269,7 +277,8 @@ export class ActiveBus {
                 this.game.draftManager.recordBoardWaitingRoom(cardId);
             } else {
                 const passengersInHand = document.querySelectorAll('#my-hand-passengers .buu_card').length;
-                if (passengersInHand < 7) {
+                const frontRefillIds = this.game.getFrontWaitingRoomRefillIds();
+                if (passengersInHand < 7 && frontRefillIds.includes(Number(cardId))) {
                     this.game.draftManager.recordRefill(cardId);
                 }
             }

@@ -17,11 +17,12 @@ export class TurnDraftManager {
         this.corrupterHandId = null;
         this.babyHandId = null;
         this.stalledNotifiedBuses = new Set();
+        this.departedNotifiedBuses = new Set();
     }
 
     restoreAllDomCards() {
         document.querySelectorAll('.buu_card').forEach(el => {
-            el.classList.remove('buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed', 'buu_stalled-visual', 'buu_drunkard-candidate');
+            el.classList.remove('buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed', 'buu_stalled-visual', 'buu_drunkard-candidate', 'buu_stalled-lover');
             if (el.dataset.originalParent) {
                 const parent = document.getElementById(el.dataset.originalParent);
                 if (parent) {
@@ -66,6 +67,7 @@ export class TurnDraftManager {
         this.corrupterHandId = null;
         this.babyHandId = null;
         this.stalledNotifiedBuses = new Set();
+        this.departedNotifiedBuses = new Set();
         if (this.game && this.game.gamedatas) {
             this.updateVisuals();
         }
@@ -216,13 +218,8 @@ export class TurnDraftManager {
         const domGarageBuses = Array.from(document.querySelectorAll('#garage .buu_card.buu_bus')).map(el => Number(el.dataset.id));
         const domWrPassengers = Array.from(document.querySelectorAll('#waiting-room .buu_card.buu_passenger')).map(el => Number(el.dataset.id));
 
-        const availableGarageBuses = domGarageBuses.length > 0 
-            ? domGarageBuses.filter(id => !refillIds.includes(id)).length
-            : (this.game.gamedatas?.garage || []).filter(c => !refillIds.includes(Number(c.id))).length;
-
-        const availableWrPassengers = domWrPassengers.length > 0
-            ? domWrPassengers.filter(id => !refillIds.includes(id) && !allBoardedIds.includes(id)).length
-            : (this.game.gamedatas?.waiting_room || []).filter(c => !refillIds.includes(Number(c.id)) && !allBoardedIds.includes(Number(c.id))).length;
+        const availableGarageBuses = domGarageBuses.filter(id => !refillIds.includes(id)).length;
+        const availableWrPassengers = domWrPassengers.filter(id => !refillIds.includes(id) && !allBoardedIds.includes(id)).length;
 
         if (missingBuses > 0 && availableGarageBuses > 0) return false;
         if (missingPassengers > 0 && availableWrPassengers > 0) return false;
@@ -234,7 +231,7 @@ export class TurnDraftManager {
         this.game.bga.statusBar.removeActionButtons();
 
         if (this.game.canSkipHandBoarding()) {
-            this.game.bga.statusBar.addActionButton(_('Skip Hand Boarding'), () => {
+            this.game.bga.statusBar.addActionButton(_('Finish boarding'), () => {
                 this.pushState();
                 this.turnDraft.handSkipped = true;
                 this.updateVisuals();
@@ -486,6 +483,8 @@ export class TurnDraftManager {
         });
 
         const currentlyStalledIds = new Set();
+        const currentlyDepartedIds = new Set();
+        const corrupterPending = this.game.isCorrupterPending();
 
         candidateBusIds.forEach(bId => {
             const depInfo = this.game.getBusDepartureInfo(bId);
@@ -496,9 +495,10 @@ export class TurnDraftManager {
             const busVictimsCount = depInfo.otherPassengers.filter(p => drunkardVictimIds.includes(Number(p.id))).length;
             const drunkardDone = !depInfo.hasDrunkard || (busVictimsCount >= depInfo.drunkardVictimsNeeded);
 
-            if (depInfo.departs) {
+            if (depInfo.departs && !corrupterPending) {
                 if (busEl) busEl.classList.remove('buu_stalled-visual');
                 if (drunkardDone) {
+                    currentlyDepartedIds.add(bId);
                     if (innerEl) {
                         innerEl.classList.remove('buu_expanded', 'buu_drunkard-selecting');
                     }
@@ -536,6 +536,7 @@ export class TurnDraftManager {
                         });
                     }
 
+                    const departedPassengerIds = [];
                     depInfo.passengers.forEach(p => {
                         const pId = Number(p.id);
                         if (drunkardVictimIds.includes(pId)) {
@@ -544,9 +545,17 @@ export class TurnDraftManager {
                         if (unpairedLoverIds.has(pId)) {
                             if (unhappiesZone) this.moveCardDom(pId, `unhappies-zone-${myPlayerId}`);
                         } else {
+                            departedPassengerIds.push(pId);
                             if (passengersZone) this.moveCardDom(pId, `passengers-zone-${myPlayerId}`);
                         }
                     });
+
+                    if (!this.departedNotifiedBuses.has(bId)) {
+                        this.departedNotifiedBuses.add(bId);
+                        if (typeof this.game.showBusDepartedPopup === 'function') {
+                            this.game.showBusDepartedPopup(bId, departedPassengerIds);
+                        }
+                    }
                 } else {
                     // Drunkard victims are currently being selected on this bus!
                     if (stackEl) {
@@ -563,7 +572,7 @@ export class TurnDraftManager {
             } else {
                 if (busEl) {
                     busEl.classList.remove('buu_draft-departed');
-                    if (depInfo.isStalled) {
+                    if (depInfo.isStalled && !corrupterPending) {
                         busEl.classList.add('buu_stalled-visual');
                         currentlyStalledIds.add(bId);
                         if (!this.stalledNotifiedBuses.has(bId)) {
@@ -589,6 +598,16 @@ export class TurnDraftManager {
                 this.stalledNotifiedBuses.delete(bId);
             }
         });
+
+        Array.from(this.departedNotifiedBuses).forEach(bId => {
+            if (!currentlyDepartedIds.has(bId)) {
+                this.departedNotifiedBuses.delete(bId);
+            }
+        });
+
+        if (typeof this.game.updateStalledLoversVisuals === 'function') {
+            this.game.updateStalledLoversVisuals();
+        }
 
         this.game.updatePlayerCounts();
         this.game.refreshTurnSelectability();

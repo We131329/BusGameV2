@@ -13,7 +13,15 @@ export class Penalty {
       
         if (isCurrentPlayerActive) {
             this.updateButtons();
-            this.game.setSelectable('any', true, 'hand-container');
+            const eligibleIds = this.game.getEligiblePenaltyHandIds();
+            document.querySelectorAll('#hand-container .buu_card').forEach(el => {
+                el.classList.remove('buu_selectable', 'buu_unselectable-visual');
+                if (eligibleIds.includes(Number(el.dataset.id))) {
+                    el.classList.add('buu_selectable');
+                } else {
+                    el.classList.add('buu_unselectable-visual');
+                }
+            });
         }
     }
 
