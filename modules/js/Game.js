@@ -1493,7 +1493,11 @@ export class Game {
     }
 
     getPlayerBoardElement(playerId) {
-        return document.getElementById(`overall_player_board_${playerId}`) || document.getElementById(`player_board_${playerId}`);
+        if (!playerId) return null;
+        if (this.bga?.playerPanels && typeof this.bga.playerPanels.getElement === 'function') {
+            return this.bga.playerPanels.getElement(playerId);
+        }
+        return null;
     }
 
     captureCardRects(selector = '.buu_card') {
