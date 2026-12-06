@@ -132,6 +132,24 @@ class Game extends \Bga\GameFramework\Table
         ];
     }
 
+    public function getPlayerHandCounts(int $playerId): array
+    {
+        return [
+            'passengers' => (int) $this->getUniqueValueFromDB("SELECT COUNT(*) FROM card WHERE card_location = 'hand' AND card_location_arg = $playerId AND card_type = 'passenger'"),
+            'buses' => (int) $this->getUniqueValueFromDB("SELECT COUNT(*) FROM card WHERE card_location = 'hand' AND card_location_arg = $playerId AND card_type = 'bus'"),
+        ];
+    }
+
+    public function getAllPlayersHandCounts(): array
+    {
+        $players = array_keys($this->loadPlayersBasicInfos());
+        $counts = [];
+        foreach ($players as $pId) {
+            $counts[(int)$pId] = $this->getPlayerHandCounts((int)$pId);
+        }
+        return $counts;
+    }
+
     protected function getAllDatas(int $currentPlayerId): array
     {
         $result = [];
@@ -141,7 +159,9 @@ class Game extends \Bga\GameFramework\Table
             "SELECT `player_id` AS `id`, `player_score` AS `score`,
             `player_unhappy_points` AS `unhappy_points`,
             (SELECT COUNT(*) FROM `card` WHERE `card_location` = 'passengers' AND `card_location_arg` = `player_id`) AS `passengers_count`, 
-            (SELECT COUNT(*) FROM `card` WHERE `card_location` = 'unhappies' AND `card_location_arg` = `player_id`) AS `unhappies_count`
+            (SELECT COUNT(*) FROM `card` WHERE `card_location` = 'unhappies' AND `card_location_arg` = `player_id`) AS `unhappies_count`,
+            (SELECT COUNT(*) FROM `card` WHERE `card_location` = 'hand' AND `card_location_arg` = `player_id` AND `card_type` = 'passenger') AS `hand_passengers_count`,
+            (SELECT COUNT(*) FROM `card` WHERE `card_location` = 'hand' AND `card_location_arg` = `player_id` AND `card_type` = 'bus') AS `hand_buses_count`
             FROM `player`"
         );
 

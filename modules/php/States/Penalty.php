@@ -78,7 +78,9 @@ class Penalty extends GameState
             "player_id" => $playerId,
             "player_name" => $this->game->getPlayerNameById($playerId),
             "card_id" => $cardId,
+            "card_data" => $this->game->cards->getCard($cardId),
             "new_unhappy_points" => $this->game->getUniqueValueFromDB("SELECT player_unhappy_points FROM player WHERE player_id = $playerId"),
+            "hand_counts" => $this->game->getPlayerHandCounts($playerId),
         ]);
 
         return RefillHand::class;

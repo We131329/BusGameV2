@@ -98,6 +98,7 @@ class CorrupterSwap extends GameState
             "hand_card_data" => $this->game->cards->getCard($handCardId),
             "target_card_id" => $targetCardId,
             "target_card_data" => $this->game->cards->getCard($targetCardId),
+            "hand_counts" => $this->game->getPlayerHandCounts($playerId),
         ]);
 
         // 4. Check for departure if we swapped into a bus

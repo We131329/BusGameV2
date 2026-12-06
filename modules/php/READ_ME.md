@@ -7,8 +7,8 @@ This directory contains the server-side PHP 8.2+ implementation using the `Bga\G
 - **`Game.php`**:
   - Main BGA `Table` subclass.
   - Initializes game state labels, statistics, and deck creation in `setupNewGame()`.
-  - Provides `getAllDatas()` for client initialization and page refreshes.
-  - Implements core rule helpers: `applyBabyPriority()`, `isBusStalled()`, `getBoardingError()`, `boardPassenger()`, `getBusOccupancy()`, `checkBusDeparture()`, `departBus()`, and `slideAndRefillGarage()`.
+  - Provides `getAllDatas()` for client initialization and page refreshes (including per-player `passengers_count`, `unhappies_count`, `hand_passengers_count`, and `hand_buses_count`).
+  - Implements core rule and count helpers: `getDeckCounts()`, `getPlayerHandCounts()`, `getAllPlayersHandCounts()`, `applyBabyPriority()`, `isBusStalled()`, `getBoardingError()`, `boardPassenger()`, `getBusOccupancy()`, `checkBusDeparture()`, `departBus()`, and `slideAndRefillGarage()`.
 - **`Managers/`**:
   - Database and stack managers (`CardManager.php`, `StackManager.php`). See `Managers/READ_ME.md`.
 - **`Objects/`**:

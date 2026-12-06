@@ -21,6 +21,8 @@ import { CorrupterSwap } from './States/CorrupterSwap.js';
 import { DrunkardChoice } from './States/DrunkardChoice.js';
 import { RefillHand } from './States/RefillHand.js';
 
+const BgaAnimations = await globalThis.importEsmLib('bga-animations', '1.x');
+
 export class Game {
     constructor(bga) {
         this.bga = bga;
@@ -62,13 +64,65 @@ export class Game {
     clearDraftDataset(el) {
         if (!el) return;
         delete el.dataset.originalParent;
+        delete el.dataset.originalIndex;
         delete el.dataset.originalGridColumn;
         delete el.dataset.originalGridRow;
         el.classList.remove('buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed');
     }
 
+    sanitizeCardStyle(el, keepGrid = false) {
+        if (!el) return;
+        el.style.position = '';
+        el.style.left = '';
+        el.style.top = '';
+        el.style.right = '';
+        el.style.bottom = '';
+        el.style.width = '';
+        el.style.height = '';
+        el.style.margin = '';
+        el.style.transform = '';
+        el.style.zIndex = '';
+        el.style.opacity = '';
+        el.style.visibility = '';
+        el.style.pointerEvents = '';
+        if (!keepGrid) {
+            el.style.gridColumn = '';
+            el.style.gridRow = '';
+        }
+    }
+
+    updatePlayerHandCounts(playerId, handCounts) {
+        if (!playerId || !handCounts) return;
+        const pId = String(playerId);
+        const passVal = handCounts.passengers !== undefined ? Number(handCounts.passengers) : null;
+        const busVal = handCounts.buses !== undefined ? Number(handCounts.buses) : null;
+
+        if (passVal !== null) {
+            const handPassCounter = document.getElementById(`hand-passengers-counter-${pId}`);
+            if (handPassCounter) handPassCounter.textContent = String(passVal);
+            if (this.gamedatas?.players?.[pId]) {
+                this.gamedatas.players[pId].hand_passengers_count = passVal;
+            }
+        }
+        if (busVal !== null) {
+            const handBusCounter = document.getElementById(`hand-buses-counter-${pId}`);
+            if (handBusCounter) handBusCounter.textContent = String(busVal);
+            if (this.gamedatas?.players?.[pId]) {
+                this.gamedatas.players[pId].hand_buses_count = busVal;
+            }
+        }
+    }
+
+    updateAllPlayersHandCounts(allHandCounts) {
+        if (!allHandCounts) return;
+        Object.entries(allHandCounts).forEach(([pId, counts]) => {
+            this.updatePlayerHandCounts(pId, counts);
+        });
+    }
+
     updatePlayerCounts() {
         if (!this.gamedatas || !this.gamedatas.players) return;
+        const myId = String(this.getCurrentPlayerId() || '');
         Object.keys(this.gamedatas.players).forEach(pId => {
             const passengersZone = document.getElementById(`passengers-zone-${pId}`);
             const unhappiesZone = document.getElementById(`unhappies-zone-${pId}`);
@@ -80,6 +134,17 @@ export class Game {
             }
             if (unhappyCounter && unhappiesZone) {
                 unhappyCounter.textContent = String(unhappiesZone.querySelectorAll('.buu_card').length);
+            }
+
+            if (myId && String(pId) === myId) {
+                const handPassZone = document.getElementById('my-hand-passengers');
+                const handBusZone = document.getElementById('my-hand-buses');
+                if (handPassZone && handBusZone) {
+                    this.updatePlayerHandCounts(pId, {
+                        passengers: handPassZone.querySelectorAll('.buu_card.buu_passenger').length,
+                        buses: handBusZone.querySelectorAll('.buu_card.buu_bus').length,
+                    });
+                }
             }
         });
     }
@@ -693,6 +758,8 @@ export class Game {
             document.querySelectorAll('#my-hand-passengers .buu_card.buu_passenger').forEach(el => {
                 if ((this.getCardTypeArg(el.dataset.id) % 10) === 4) {
                     el.classList.add('buu_selectable');
+                } else {
+                    el.classList.add('buu_unselectable-visual');
                 }
             });
             document.querySelectorAll('#platform .buu_card.buu_bus').forEach(el => {
@@ -794,9 +861,13 @@ export class Game {
                 } else {
                     this.bga.statusBar.setTitle(_('${you} must select all eligible passengers from the Waiting Room'));
                 }
-                eligibleWaitingRoomCardIds.forEach(id => {
-                    const el = document.getElementById(`card-${id}`);
-                    if (el) el.classList.add('buu_selectable');
+                document.querySelectorAll('#waiting-room .buu_card.buu_passenger').forEach(el => {
+                    const id = Number(el.dataset.id);
+                    if (eligibleWaitingRoomCardIds.includes(id)) {
+                        el.classList.add('buu_selectable');
+                    } else {
+                        el.classList.add('buu_unselectable-visual');
+                    }
                 });
                 return;
             }
@@ -815,14 +886,21 @@ export class Game {
                         const cId = Number(el.dataset.id);
                         if (this.getEligibleBusesForHandCard(cId).length > 0) {
                             el.classList.add('buu_selectable');
+                        } else {
+                            el.classList.add('buu_unselectable-visual');
                         }
                         if (cId === babyId) {
                             el.classList.add('buu_selected');
                         }
                     });
-                    eligibleBuses.forEach(bId => {
-                        const bEl = document.getElementById(`card-${bId}`);
-                        if (bEl) bEl.classList.add('buu_selectable');
+                    document.querySelectorAll('#my-hand-buses .buu_card').forEach(el => el.classList.add('buu_unselectable-visual'));
+                    document.querySelectorAll('#platform .buu_card.buu_bus').forEach(bEl => {
+                        const bId = Number(bEl.dataset.id);
+                        if (eligibleBuses.includes(bId)) {
+                            bEl.classList.add('buu_selectable');
+                        } else {
+                            bEl.classList.add('buu_unselectable-visual');
+                        }
                     });
                     return;
                 } else {
@@ -831,16 +909,26 @@ export class Game {
             }
 
             let eligibleCount = 0;
+            const eligibleHandIds = new Set();
             document.querySelectorAll('#my-hand-passengers .buu_card').forEach(el => {
                 const cId = Number(el.dataset.id);
                 const eligibleBuses = this.getEligibleBusesForHandCard(cId);
                 if (eligibleBuses.length > 0) {
-                    el.classList.add('buu_selectable');
+                    eligibleHandIds.add(cId);
                     eligibleCount++;
                 }
             });
 
             if (eligibleCount > 0) {
+                document.querySelectorAll('#my-hand-passengers .buu_card').forEach(el => {
+                    const cId = Number(el.dataset.id);
+                    if (eligibleHandIds.has(cId)) {
+                        el.classList.add('buu_selectable');
+                    } else {
+                        el.classList.add('buu_unselectable-visual');
+                    }
+                });
+                document.querySelectorAll('#my-hand-buses .buu_card').forEach(el => el.classList.add('buu_unselectable-visual'));
                 if (this.canSkipHandBoarding()) {
                     this.bga.statusBar.setTitle(_('${you} may select passengers from your Hand to board the bus (or click Finish boarding)'));
                 } else {
@@ -950,6 +1038,10 @@ export class Game {
     setup( gamedatas ) {
         this.gamedatas = gamedatas;
 
+        this.animationManager = new BgaAnimations.Manager({
+            animationsActive: () => this.bga.gameui.bgaAnimationsActive(),
+        });
+
         // Main game area
         this.bga.gameArea.getElement().insertAdjacentHTML('beforeend', `
             <div id="bus-game-container">
@@ -1006,9 +1098,14 @@ export class Game {
             this.bga.playerPanels.getElement(player.id).insertAdjacentHTML('beforeend', `
                 <div class="buu_player-panel-stats">
                     <div class="buu_stat-row">
-                        <i class="fa fa-male"></i> Passenger: <span id="passengers-counter-${player.id}">${player.passengers_count}</span>
+                        <i class="fa fa-male"></i> ${_("Passenger")}: <span id="passengers-counter-${player.id}">${player.passengers_count}</span>
                         <br/>
-                        <i class="fa fa-frown-o"></i> Unhappy: <span id="unhappy-counter-${player.id}">${player.unhappies_count}</span>
+                        <i class="fa fa-frown-o"></i> ${_("Unhappy")}: <span id="unhappy-counter-${player.id}">${player.unhappies_count}</span>
+                    </div>
+                    <div class="buu_stat-row buu_stat-row-hand">
+                        <i class="fa fa-users"></i> ${_("Hand Passengers")}: <span id="hand-passengers-counter-${player.id}">${player.hand_passengers_count ?? 0}</span>
+                        <br/>
+                        <i class="fa fa-bus"></i> ${_("Hand Bus(es)")}: <span id="hand-buses-counter-${player.id}">${player.hand_buses_count ?? 0}</span>
                     </div>
                 </div>
             `);
@@ -1058,6 +1155,8 @@ export class Game {
         const cards = Array.from(container.querySelectorAll('.buu_card.buu_passenger'));
         if (cards.length <= 1) return;
 
+        const beforeRects = this.captureCardRects('#my-hand-passengers .buu_card');
+
         const colorCounts = {};
         const colorFirstSeen = {};
         cards.forEach((el, idx) => {
@@ -1081,6 +1180,7 @@ export class Game {
         });
 
         cards.forEach(el => container.appendChild(el));
+        this.animateFlipElements(beforeRects, 260);
     }
 
     updateStalledLoversVisuals() {
@@ -1174,7 +1274,7 @@ export class Game {
                 setTimeout(() => {
                     if (popupEl && popupEl.parentNode) popupEl.remove();
                 }, 250);
-            }, 1450);
+            }, 2700);
         }
     }
 
@@ -1322,32 +1422,36 @@ export class Game {
         gamedatas.departed_buses.forEach(card => this.createCardElement(card, 'departed-buses-zone'));
     }
 
-    addBusToPlatform(bus) {
-        const id = bus.id || bus.card_id;
-        
-        // 1. Ensure stack wrapper exists
-        let stackEl = document.getElementById(`bus-stack-${id}`);
+    ensureBusStack(busId) {
+        let stackEl = document.getElementById(`bus-stack-${busId}`);
         if (!stackEl) {
             document.getElementById('platform').insertAdjacentHTML('beforeend', `
-                <div id="bus-stack-${id}" class="buu_bus-stack">
-                    <button id="bus-toggle-${id}" class="buu_bus-toggle-btn"><i class="fa fa-expand"></i></button>
-                    <div id="bus-${id}-inner" class="buu_bus-inner"></div>
+                <div id="bus-stack-${busId}" class="buu_bus-stack">
+                    <button id="bus-toggle-${busId}" class="buu_bus-toggle-btn"><i class="fa fa-expand"></i></button>
+                    <div id="bus-${busId}-inner" class="buu_bus-inner"></div>
                 </div>
             `);
-            stackEl = document.getElementById(`bus-stack-${id}`);
+            stackEl = document.getElementById(`bus-stack-${busId}`);
             
-            const toggleBtn = document.getElementById(`bus-toggle-${id}`);
+            const toggleBtn = document.getElementById(`bus-toggle-${busId}`);
             if (toggleBtn) {
                 toggleBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    this.toggleBusStack(id);
+                    this.toggleBusStack(busId);
                 });
             }
         }
+        return {
+            stackEl,
+            innerEl: document.getElementById(`bus-${busId}-inner`),
+        };
+    }
 
-        const innerEl = document.getElementById(`bus-${id}-inner`);
+    addBusToPlatform(bus) {
+        const id = bus.id || bus.card_id;
+        const { stackEl, innerEl } = this.ensureBusStack(id);
 
-        // 2. Move or create card
+        // Move or create card
         let el = document.getElementById(`card-${id}`);
         if (el) {
             // Move existing element (e.g. from hand)
@@ -1363,6 +1467,291 @@ export class Game {
             this.createCardElement(bus, `bus-stack-${id}`);
             el = document.getElementById(`card-${id}`);
             stackEl.insertBefore(el, innerEl);
+            this.addTooltipForCard(el);
+        }
+    }
+
+    addTooltipForCard(el) {
+        if (!el || !el.id || !this.bga?.gameui?.addTooltip) return;
+        const type = el.dataset.type;
+        const typeArg = parseInt(el.dataset.typeArg || '0', 10);
+        const arg = typeArg % 10;
+        if (type === 'passenger' && this.gamedatas?.passenger_types?.[arg]) {
+            const data = this.gamedatas.passenger_types[arg];
+            this.bga.gameui.addTooltip(el.id, `<b>${data.name}</b><br/>${data.description}`, '');
+        } else if (type === 'bus' && arg > 0) {
+            this.bga.gameui.addTooltip(el.id, `<b>Bus</b><br/>Capacity: ${arg} passengers`, '');
+        }
+    }
+
+    areAnimationsActive() {
+        return Boolean(
+            this.animationManager &&
+            typeof this.animationManager.animationsActive === 'function' &&
+            this.animationManager.animationsActive()
+        );
+    }
+
+    getPlayerBoardElement(playerId) {
+        return document.getElementById(`overall_player_board_${playerId}`) || document.getElementById(`player_board_${playerId}`);
+    }
+
+    captureCardRects(selector = '.buu_card') {
+        const rects = new Map();
+        if (!this.areAnimationsActive()) return rects;
+        document.querySelectorAll(selector).forEach(el => {
+            if (el.closest('.hide-zone')) return;
+            const rect = el.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                rects.set(el, rect);
+            }
+        });
+        return rects;
+    }
+
+    animateFlipElements(beforeRects, duration = 300) {
+        if (!this.areAnimationsActive() || !beforeRects || beforeRects.size === 0) {
+            return Promise.resolve();
+        }
+        const promises = [];
+        beforeRects.forEach((fromRect, el) => {
+            if (!el || !el.isConnected || el.closest('.hide-zone')) return;
+            if (el._buuFlipAnim) {
+                try { el._buuFlipAnim.cancel(); } catch (e) {}
+                el._buuFlipAnim = null;
+                if (el._buuOrigZIndex !== undefined) {
+                    el.style.zIndex = el._buuOrigZIndex;
+                    delete el._buuOrigZIndex;
+                }
+            }
+            const toRect = el.getBoundingClientRect();
+            if (toRect.width === 0 || toRect.height === 0) return;
+
+            const dx = (fromRect.left + fromRect.width / 2) - (toRect.left + toRect.width / 2);
+            const dy = (fromRect.top + fromRect.height / 2) - (toRect.top + toRect.height / 2);
+            if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+
+            const computedTransform = window.getComputedStyle(el).transform;
+            const baseTransform = (computedTransform && computedTransform !== 'none') ? computedTransform : '';
+            const startTransform = baseTransform ? `translate(${dx}px, ${dy}px) ${baseTransform}` : `translate(${dx}px, ${dy}px)`;
+            const endTransform = baseTransform || 'translate(0px, 0px)';
+
+            el._buuOrigZIndex = el.style.zIndex;
+            el.style.zIndex = '500';
+            try {
+                const anim = el.animate(
+                    [
+                        { transform: startTransform },
+                        { transform: endTransform }
+                    ],
+                    {
+                        duration,
+                        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                    }
+                );
+                el._buuFlipAnim = anim;
+                const p = anim.finished
+                    .catch(() => {})
+                    .finally(() => {
+                        if (el._buuFlipAnim === anim) {
+                            el._buuFlipAnim = null;
+                            if (el._buuOrigZIndex !== undefined) {
+                                el.style.zIndex = el._buuOrigZIndex;
+                                delete el._buuOrigZIndex;
+                            } else {
+                                el.style.zIndex = '';
+                            }
+                        }
+                    });
+                promises.push(p);
+            } catch (e) {
+                if (el._buuOrigZIndex !== undefined) {
+                    el.style.zIndex = el._buuOrigZIndex;
+                    delete el._buuOrigZIndex;
+                }
+            }
+        });
+        return promises.length > 0 ? Promise.all(promises) : Promise.resolve();
+    }
+
+    async animateGhostFlight(el, fromRect, duration = 480) {
+        if (!el || !fromRect || !this.areAnimationsActive()) return;
+        if (fromRect.width === 0 && fromRect.height === 0) return;
+        if (!el.isConnected || el.closest('.hide-zone')) return;
+
+        const toRect = el.getBoundingClientRect();
+        if (toRect.width === 0 || toRect.height === 0) return;
+
+        const dx = (fromRect.left + fromRect.width / 2) - (toRect.left + toRect.width / 2);
+        const dy = (fromRect.top + fromRect.height / 2) - (toRect.top + toRect.height / 2);
+        if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+
+        const ghost = el.cloneNode(true);
+        ghost.removeAttribute('id');
+        ghost.classList.remove('buu_selectable', 'buu_selected', 'buu_unselectable-visual', 'buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed', 'buu_stalled-lover');
+        const isVerticalHandBus = ghost.classList.contains('buu_bus') && toRect.width < toRect.height;
+        const ghostWidth = isVerticalHandBus ? 130 : toRect.width;
+        const ghostHeight = isVerticalHandBus ? 90 : toRect.height;
+        const ghostLeft = toRect.left + (toRect.width - ghostWidth) / 2;
+        const ghostTop = toRect.top + (toRect.height - ghostHeight) / 2;
+        ghost.style.position = 'fixed';
+        ghost.style.left = `${ghostLeft}px`;
+        ghost.style.top = `${ghostTop}px`;
+        ghost.style.width = `${ghostWidth}px`;
+        ghost.style.height = `${ghostHeight}px`;
+        ghost.style.margin = '0';
+        ghost.style.gridColumn = '';
+        ghost.style.gridRow = '';
+        ghost.style.zIndex = '9000';
+        ghost.style.pointerEvents = 'none';
+        ghost.style.visibility = 'visible';
+
+        document.body.appendChild(ghost);
+        el.style.visibility = 'hidden';
+
+        try {
+            const anim = ghost.animate(
+                [
+                    { transform: `translate(${dx}px, ${dy}px)` },
+                    { transform: 'translate(0px, 0px)' }
+                ],
+                {
+                    duration,
+                    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                }
+            );
+            await anim.finished.catch(() => {});
+        } catch (e) {
+            // Fallback: reveal element immediately
+        } finally {
+            if (ghost.parentNode) ghost.remove();
+            el.style.visibility = '';
+        }
+    }
+
+    async animateGhostExit(sourceEl, fromRect, toElement, duration = 460) {
+        if (!sourceEl || !fromRect || !toElement || !this.areAnimationsActive()) return;
+        if (fromRect.width === 0 || fromRect.height === 0) return;
+
+        const toRect = toElement.getBoundingClientRect();
+        if (toRect.width === 0 && toRect.height === 0) return;
+
+        const dx = (toRect.left + toRect.width / 2) - (fromRect.left + fromRect.width / 2);
+        const dy = (toRect.top + toRect.height / 2) - (fromRect.top + fromRect.height / 2);
+
+        const ghost = sourceEl.cloneNode(true);
+        ghost.removeAttribute('id');
+        ghost.classList.remove('buu_selectable', 'buu_selected', 'buu_unselectable-visual', 'buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed', 'buu_stalled-lover');
+        ghost.style.position = 'fixed';
+        ghost.style.left = `${fromRect.left}px`;
+        ghost.style.top = `${fromRect.top}px`;
+        ghost.style.width = `${fromRect.width}px`;
+        ghost.style.height = `${fromRect.height}px`;
+        ghost.style.margin = '0';
+        ghost.style.gridColumn = '';
+        ghost.style.gridRow = '';
+        ghost.style.zIndex = '9000';
+        ghost.style.pointerEvents = 'none';
+        document.body.appendChild(ghost);
+
+        try {
+            const anim = ghost.animate(
+                [
+                    { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
+                    { transform: `translate(${dx}px, ${dy}px) scale(0.75)`, opacity: 0.2 }
+                ],
+                {
+                    duration,
+                    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                }
+            );
+            await anim.finished.catch(() => {});
+        } catch (e) {
+        } finally {
+            if (ghost.parentNode) ghost.remove();
+        }
+    }
+
+    async animateSlideAndAttach(el, targetContainer, options = {}) {
+        if (!el || !targetContainer) return;
+        const { duration = 480, insertBefore = null, keepGrid = false, gridColumn = null, gridRow = null } = options;
+
+        const targetIsGrid = targetContainer.id === 'waiting-room' || targetContainer.id === 'garage';
+        const validInsertBefore = (insertBefore && insertBefore.parentElement === targetContainer) ? insertBefore : null;
+
+        if (el.parentElement === targetContainer) {
+            if (validInsertBefore && el.nextSibling !== validInsertBefore) {
+                targetContainer.insertBefore(el, validInsertBefore);
+            }
+            this.sanitizeCardStyle(el, targetIsGrid || keepGrid);
+            if (targetIsGrid) {
+                if (gridColumn !== null) el.style.gridColumn = gridColumn;
+                if (gridRow !== null) el.style.gridRow = gridRow;
+            }
+            return;
+        }
+
+        const fromRect = (!el.closest('.hide-zone') && this.areAnimationsActive()) ? el.getBoundingClientRect() : null;
+
+        // Place element immediately into its exact final DOM container, index, and grid cell
+        if (validInsertBefore) {
+            targetContainer.insertBefore(el, validInsertBefore);
+        } else {
+            targetContainer.appendChild(el);
+        }
+        this.sanitizeCardStyle(el, targetIsGrid || keepGrid);
+        if (targetIsGrid) {
+            if (gridColumn !== null) el.style.gridColumn = gridColumn;
+            if (gridRow !== null) el.style.gridRow = gridRow;
+        }
+
+        if (fromRect && fromRect.width > 0 && fromRect.height > 0) {
+            await this.animateGhostFlight(el, fromRect, duration);
+        }
+    }
+
+    async animateSlideIn(el, fromElement, duration = 480) {
+        if (!el || !fromElement || !this.areAnimationsActive()) return;
+        const fromRect = fromElement.getBoundingClientRect();
+        if (fromRect.width === 0 && fromRect.height === 0) return;
+        const isInGrid = Boolean(el.parentElement && (el.parentElement.id === 'waiting-room' || el.parentElement.id === 'garage'));
+        this.sanitizeCardStyle(el, isInGrid);
+        await this.animateGhostFlight(el, fromRect, duration);
+    }
+
+    async animateSlideOutAndDestroy(el, toElement, duration = 460) {
+        if (!el) return;
+        const fromRect = (!el.closest('.hide-zone') && this.areAnimationsActive()) ? el.getBoundingClientRect() : null;
+        const snapshot = (fromRect && toElement) ? el.cloneNode(true) : null;
+        el.remove();
+        if (snapshot && fromRect && toElement) {
+            await this.animateGhostExit(snapshot, fromRect, toElement, duration);
+        }
+    }
+
+    async animateCardToHiddenZone(el, hiddenZone, playerId, duration = 480) {
+        if (!el) return;
+        const alreadyInTarget = Boolean(hiddenZone && el.parentElement === hiddenZone);
+        const playerBoardEl = this.getPlayerBoardElement(playerId);
+
+        let fromRect = null;
+        let snapshot = null;
+        if (!alreadyInTarget && this.areAnimationsActive() && playerBoardEl && !el.closest('.hide-zone')) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                fromRect = rect;
+                snapshot = el.cloneNode(true);
+            }
+        }
+
+        if (hiddenZone && !alreadyInTarget) {
+            hiddenZone.appendChild(el);
+        }
+        this.sanitizeCardStyle(el, false);
+        el.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual', 'buu_stalled-lover');
+
+        if (snapshot && fromRect && playerBoardEl) {
+            await this.animateGhostExit(snapshot, fromRect, playerBoardEl, duration);
         }
     }
 
@@ -1581,26 +1970,8 @@ export class Game {
 
     setupNotifications() {
         this.bga.notifications.setupPromiseNotifications({
-            busDeparted: 1000,
-            passengerToUnhappies: 1000,
-            busStalled: 1000,
-            busPlaced: 1000,
-            busSelected: 1000,
-            passengerBoarded: 1000,
-            passengerPlayed: 1000,
-            garageRefilled: 1000,
-            starUsed: 1000,
-            babiesPrioritized: 1000,
-            waitingRoomRefilled: 1000,
-            waitingRoomSlid: 1000,
-            handRefilled: 1000,
-            corrupterSwap: 1000,
-            drunkardVictimsSelected: 1000,
-            penaltyTaken: 1000,
-            roundEndTriggered: 1500,
-            scoring: 3000,
-            newRound: 1000,
-            newHand: 1000,
+            minDuration: 350,
+            minDurationNoText: 1,
         });
     }
 
@@ -1619,20 +1990,22 @@ export class Game {
         this.bga.gameui.showMessage(msg, 'info');
     }
 
-    notif_penaltyTaken(args) {
+    async notif_penaltyTaken(args) {
         const playerId = args.player_id;
         const cardId = args.card_id;
+        if (args.hand_counts) {
+            this.updatePlayerHandCounts(playerId, args.hand_counts);
+        }
+        const targetZone = document.getElementById(`unhappies-zone-${playerId}`);
         let el = document.getElementById(`card-${cardId}`);
-        
+
         if (!el && args.card_data) {
             this.createCardElement(args.card_data, `unhappies-zone-${playerId}`);
             el = document.getElementById(`card-${cardId}`);
+            this.addTooltipForCard(el);
         } else if (el) {
             this.selectCard(cardId, false);
-            const targetZone = document.getElementById(`unhappies-zone-${playerId}`);
-            if (targetZone) targetZone.appendChild(el);
-            el.style.gridColumn = '';
-            el.style.gridRow = '';
+            await this.animateCardToHiddenZone(el, targetZone, playerId, 460);
         }
         this.clearDraftDataset(el);
 
@@ -1640,58 +2013,79 @@ export class Game {
         this.bga.sounds.play('move');
     }
 
-    notif_drunkardVictimsSelected(args) {
+    async notif_drunkardVictimsSelected(args) {
         const playerId = args.player_id;
+        const busId = args.bus_id;
+        const isMe = playerId == this.getCurrentPlayerId();
+
         if (this.gamedatas?.platform_passengers) {
             this.gamedatas.platform_passengers = this.gamedatas.platform_passengers.filter(
-                p => Number(p.location_arg || p.card_location_arg) !== Number(args.bus_id)
+                p => Number(p.location_arg || p.card_location_arg) !== Number(busId)
             );
         }
-        
-        // 1. Move victims to Unhappies
+
+        if (!isMe) {
+            this.showBusDepartedPopup(busId, args.passenger_ids || []);
+        }
+
+        const unhappiesZone = document.getElementById(`unhappies-zone-${playerId}`);
+        const passZone = document.getElementById(`passengers-zone-${playerId}`);
+        const depZone = document.getElementById('departed-buses-zone');
+        const busEl = document.getElementById(`card-${busId}`);
+        const stackEl = document.getElementById(`bus-stack-${busId}`);
+        const toggleEl = document.getElementById(`bus-toggle-${busId}`);
+        const busInner = document.getElementById(`bus-${busId}-inner`);
+
+        const animPromises = [];
+        const handledIds = new Set();
+
+        // 1. Move victims to Unhappies (flying to player panel for observers)
         (args.victim_ids || []).forEach(vId => {
+            handledIds.add(Number(vId));
             const el = document.getElementById(`card-${vId}`);
             if (el) {
                 this.selectCard(vId, false);
                 this.clearDraftDataset(el);
-                const unhappiesZone = document.getElementById(`unhappies-zone-${playerId}`);
-                if (unhappiesZone) unhappiesZone.appendChild(el);
+                animPromises.push(this.animateCardToHiddenZone(el, unhappiesZone, playerId, 500));
             }
         });
 
-        // 2. Move rest of passengers to DashBoard (passengers zone)
-        if (args.passenger_ids) {
-            args.passenger_ids.forEach(pId => {
-                const pEl = document.getElementById(`card-${pId}`);
-                if (pEl) {
+        // 2. Move rest of passengers to passengers zone
+        (args.passenger_ids || []).forEach(pId => {
+            handledIds.add(Number(pId));
+            const pEl = document.getElementById(`card-${pId}`);
+            if (pEl) {
+                this.clearDraftDataset(pEl);
+                animPromises.push(this.animateCardToHiddenZone(pEl, passZone, playerId, 500));
+            }
+        });
+
+        if (busInner) {
+            busInner.querySelectorAll('.buu_card').forEach(pEl => {
+                const pId = Number(pEl.dataset.id);
+                if (!handledIds.has(pId)) {
                     this.clearDraftDataset(pEl);
-                    const passZone = document.getElementById(`passengers-zone-${playerId}`);
-                    if (passZone) passZone.appendChild(pEl);
+                    animPromises.push(this.animateCardToHiddenZone(pEl, passZone, playerId, 500));
                 }
             });
         }
-        const busInner = document.getElementById(`bus-${args.bus_id}-inner`);
-        if (busInner) {
-            const passengers = busInner.querySelectorAll('.buu_card');
-            passengers.forEach(pEl => {
-                this.clearDraftDataset(pEl);
-                const passZone = document.getElementById(`passengers-zone-${playerId}`);
-                if (passZone) passZone.appendChild(pEl);
-            });
-        }
-        this.updatePlayerCounts();
 
         // 3. Move bus to Departed
-        const busEl = document.getElementById(`card-${args.bus_id}`);
         if (busEl) {
             this.clearDraftDataset(busEl);
-            const depZone = document.getElementById('departed-buses-zone');
-            if (depZone) depZone.appendChild(busEl);
             busEl.classList.remove('buu_selected', 'buu_selectable', 'buu_stalled-visual', 'buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed', 'buu_unselectable-visual');
+            if (depZone) {
+                animPromises.push(this.animateSlideAndAttach(busEl, depZone, { duration: 550 }));
+            }
         }
+
+        this.bga.sounds.play('move');
+        await Promise.all(animPromises);
+        this.updatePlayerCounts();
+
         if (this.gamedatas) {
             if (!this.gamedatas.departed_buses) this.gamedatas.departed_buses = [];
-            const bIdNum = Number(args.bus_id);
+            const bIdNum = Number(busId);
             if (!this.gamedatas.departed_buses.some(b => Number(b.id || b.card_id) === bIdNum)) {
                 this.gamedatas.departed_buses.push({
                     id: bIdNum,
@@ -1703,51 +2097,37 @@ export class Game {
             }
         }
 
-        // 4. Cleanup stack and toggle
-        const toggleEl = document.getElementById(`bus-toggle-${args.bus_id}`);
+        // 4. Cleanup stack and toggle, and smoothly reflow remaining platform buses
+        const platformBeforeRects = this.captureCardRects('#platform .buu_bus-stack');
         if (toggleEl) toggleEl.remove();
-
-        const stackEl = document.getElementById(`bus-stack-${args.bus_id}`);
         if (stackEl) stackEl.remove();
+        if (busInner) busInner.remove();
 
-        const innerEl = document.getElementById(`bus-${args.bus_id}-inner`);
-        if (innerEl) innerEl.remove();
-
-        // 5. Re-arrange remaining buses in platform
         if (args.platform_buses) {
             if (this.gamedatas) {
                 this.gamedatas.platform_buses = args.platform_buses;
             }
+            const platformEl = document.getElementById('platform');
             args.platform_buses.forEach(bus => {
                 const sEl = document.getElementById(`bus-stack-${bus.id}`);
-                if (sEl) {
-                    document.getElementById('platform').appendChild(sEl);
+                if (sEl && platformEl) {
+                    platformEl.appendChild(sEl);
                 }
             });
         }
-
-        const isMe = playerId == this.getCurrentPlayerId();
-        if (!isMe) {
-            this.showBusDepartedPopup(args.bus_id, args.passenger_ids || []);
-        }
-        this.bga.sounds.play('move');
+        await this.animateFlipElements(platformBeforeRects, 320);
     }
 
-    notif_corrupterSwap(args) {
-        const isMe = args.player_id == this.bga.players.getCurrentPlayerId();
-        
+    async notif_corrupterSwap(args) {
+        const playerId = args.player_id;
+        const isMe = playerId == this.bga.players.getCurrentPlayerId();
+        if (args.hand_counts) {
+            this.updatePlayerHandCounts(playerId, args.hand_counts);
+        }
+
+        const playerBoardEl = this.getPlayerBoardElement(playerId);
         let handEl = document.getElementById(`card-${args.hand_card_id}`);
         let targetEl = document.getElementById(`card-${args.target_card_id}`);
-
-        // 1. Ensure elements exist
-        if (!handEl && args.hand_card_data) {
-            this.createCardElement(args.hand_card_data, 'center-side');
-            handEl = document.getElementById(`card-${args.hand_card_id}`);
-        }
-        if (!targetEl && args.target_card_data) {
-            this.createCardElement(args.target_card_data, 'center-side');
-            targetEl = document.getElementById(`card-${args.target_card_id}`);
-        }
 
         const newLoc = args.hand_card_data ? (args.hand_card_data.location || args.hand_card_data.card_location) : null;
         const newLocArg = args.hand_card_data ? Number(args.hand_card_data.location_arg ?? args.hand_card_data.card_location_arg ?? 0) : 0;
@@ -1772,53 +2152,133 @@ export class Game {
         this.selectCard(args.hand_card_id, false);
         this.selectCard(args.target_card_id, false);
 
-        // 2. Move hand card to target location using authoritative server data (safe even if draft already moved it)
-        if (handEl) {
-            if (newLoc === 'waiting_room') {
-                const wrContainer = document.getElementById('waiting-room');
-                if (wrContainer) wrContainer.appendChild(handEl);
-                const col = Math.floor(newLocArg / 10);
-                const row = newLocArg % 10;
-                handEl.style.gridColumn = col ? String(col) : '';
-                handEl.style.gridRow = row ? String(row) : '';
-            } else if (newLoc === 'in_bus' && newLocArg > 0) {
-                const busInner = document.getElementById(`bus-${newLocArg}-inner`);
-                if (busInner) busInner.appendChild(handEl);
-                handEl.style.gridColumn = '';
-                handEl.style.gridRow = '';
-            } else if (targetEl && targetEl.parentElement) {
-                const targetParent = targetEl.parentElement;
-                const targetStyle = targetEl.getAttribute('style');
-                targetParent.appendChild(handEl);
-                if (targetStyle) {
-                    handEl.setAttribute('style', targetStyle);
-                } else {
-                    handEl.style.gridColumn = '';
-                    handEl.style.gridRow = '';
+        // Determine destination container & grid coordinates for hand card
+        let destContainer = null;
+        let destCol = null;
+        let destRow = null;
+        if (newLoc === 'waiting_room') {
+            destContainer = document.getElementById('waiting-room');
+            const col = Math.floor(newLocArg / 10);
+            const row = newLocArg % 10;
+            destCol = col ? String(col) : '';
+            destRow = row ? String(row) : '';
+        } else if (newLoc === 'in_bus' && newLocArg > 0) {
+            destContainer = document.getElementById(`bus-${newLocArg}-inner`);
+        } else if (targetEl && targetEl.parentElement) {
+            destContainer = targetEl.parentElement;
+            if (destContainer.id === 'waiting-room') {
+                destCol = targetEl.style.gridColumn || '';
+                destRow = targetEl.style.gridRow || '';
+            }
+        }
+
+        const animPromises = [];
+
+        // Capture exact DOM sibling position of targetEl BEFORE removing/moving it so handEl lands in the exact same slot (e.g. position 3 inside a bus)
+        const targetInsertBefore = (targetEl && destContainer && targetEl.parentElement === destContainer)
+            ? targetEl.nextSibling
+            : null;
+        const handNextSibling = (isMe && handEl && handEl.parentElement && (handEl.parentElement.id === 'my-hand-passengers' || handEl.parentElement.id === 'my-hand-buses'))
+            ? handEl.nextSibling
+            : null;
+        const targetFromRect = (targetEl && !targetEl.closest('.hide-zone') && this.areAnimationsActive())
+            ? targetEl.getBoundingClientRect()
+            : null;
+        const handFromRect = (handEl && !handEl.closest('.hide-zone') && this.areAnimationsActive())
+            ? handEl.getBoundingClientRect()
+            : (playerBoardEl ? playerBoardEl.getBoundingClientRect() : null);
+
+        // 1. Move/remove target card out of destContainer FIRST (freeing its exact slot immediately)
+        if (targetEl) {
+            targetEl.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual');
+            if (isMe) {
+                const type = this.getCardType(args.target_card_id);
+                const containerId = type === 'bus' ? 'my-hand-buses' : 'my-hand-passengers';
+                const handContainer = document.getElementById(containerId);
+                if (handContainer && targetEl.parentElement !== handContainer) {
+                    const validHandInsert = (handNextSibling && handNextSibling.parentElement === handContainer) ? handNextSibling : null;
+                    if (validHandInsert) {
+                        handContainer.insertBefore(targetEl, validHandInsert);
+                    } else {
+                        handContainer.appendChild(targetEl);
+                    }
+                    this.sanitizeCardStyle(targetEl, false);
+                    if (targetFromRect) {
+                        animPromises.push(this.animateGhostFlight(targetEl, targetFromRect, 480));
+                    }
+                }
+            } else {
+                const targetSnapshot = (targetFromRect && playerBoardEl) ? targetEl.cloneNode(true) : null;
+                targetEl.remove();
+                if (targetSnapshot && targetFromRect && playerBoardEl) {
+                    animPromises.push(this.animateGhostExit(targetSnapshot, targetFromRect, playerBoardEl, 480));
                 }
             }
         }
 
-        // 3. Target card moves to hand (or removed if not me)
-        if (targetEl) {
-            if (isMe) {
-                const type = this.getCardType(args.target_card_id);
-                const containerId = type === 'bus' ? 'my-hand-buses' : 'my-hand-passengers';
-                document.getElementById(containerId).appendChild(targetEl);
-                targetEl.style.gridColumn = '';
-                targetEl.style.gridRow = '';
-            } else {
-                targetEl.remove();
+        // 2. Insert hand card into the exact slot vacated by targetEl
+        if (destContainer) {
+            const destIsGrid = destContainer.id === 'waiting-room' || destContainer.id === 'garage';
+            const validDestInsert = (targetInsertBefore && targetInsertBefore.parentElement === destContainer) ? targetInsertBefore : null;
+
+            if (!handEl && args.hand_card_data) {
+                const posArg = newLoc === 'waiting_room' ? newLocArg : null;
+                this.createCardElement(args.hand_card_data, destContainer.id, posArg);
+                handEl = document.getElementById(`card-${args.hand_card_id}`);
+                this.addTooltipForCard(handEl);
+                if (handEl) {
+                    if (validDestInsert) {
+                        destContainer.insertBefore(handEl, validDestInsert);
+                    }
+                    this.sanitizeCardStyle(handEl, destIsGrid);
+                    if (destIsGrid && destCol !== null) {
+                        handEl.style.gridColumn = destCol;
+                        handEl.style.gridRow = destRow;
+                    }
+                    if (handFromRect) {
+                        animPromises.push(this.animateGhostFlight(handEl, handFromRect, 500));
+                    }
+                }
+            } else if (handEl) {
+                handEl.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual');
+                if (handEl.parentElement === destContainer) {
+                    this.sanitizeCardStyle(handEl, destIsGrid);
+                    if (destIsGrid && destCol !== null) {
+                        handEl.style.gridColumn = destCol;
+                        handEl.style.gridRow = destRow;
+                    }
+                } else {
+                    if (validDestInsert) {
+                        destContainer.insertBefore(handEl, validDestInsert);
+                    } else {
+                        destContainer.appendChild(handEl);
+                    }
+                    this.sanitizeCardStyle(handEl, destIsGrid);
+                    if (destIsGrid && destCol !== null) {
+                        handEl.style.gridColumn = destCol;
+                        handEl.style.gridRow = destRow;
+                    }
+                    if (handFromRect) {
+                        animPromises.push(this.animateGhostFlight(handEl, handFromRect, 480));
+                    }
+                }
             }
         }
+
+        this.bga.sounds.play('move');
+        await Promise.all(animPromises);
 
         this.clearDraftDataset(handEl);
         this.clearDraftDataset(targetEl);
         this.updateStalledLoversVisuals();
-        this.bga.sounds.play('move');
+        this.updatePlayerCounts();
     }
 
-    notif_busPlaced(args) {
+    async notif_busPlaced(args) {
+        const playerId = args.player_id;
+        if (args.hand_counts) {
+            this.updatePlayerHandCounts(playerId, args.hand_counts);
+        }
         if (this.gamedatas && args.bus_data) {
             const bId = Number(args.bus_data.id || args.bus_data.card_id);
             if (this.gamedatas.garage) {
@@ -1839,72 +2299,144 @@ export class Game {
                 this.gamedatas.platform_passengers.push(args.star_data);
             }
         }
-        this.addBusToPlatform(args.bus_data);
+
         const busId = args.bus_data ? (args.bus_data.id || args.bus_data.card_id) : args.card_id;
+        const { stackEl, innerEl } = this.ensureBusStack(busId);
+        let busEl = document.getElementById(`card-${busId}`);
+
+        this.bga.sounds.play('move');
+        if (busEl) {
+            busEl.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual');
+            const orderEl = busEl.querySelector('.buu_card-selection-order');
+            if (orderEl) orderEl.textContent = '';
+
+            if (busEl.parentElement !== stackEl) {
+                await this.animateSlideAndAttach(busEl, stackEl, { duration: 500, insertBefore: innerEl });
+            } else {
+                stackEl.insertBefore(busEl, innerEl);
+                busEl.style.gridColumn = '';
+                busEl.style.gridRow = '';
+            }
+        } else if (args.bus_data) {
+            this.createCardElement(args.bus_data, `bus-stack-${busId}`);
+            busEl = document.getElementById(`card-${busId}`);
+            if (busEl) {
+                stackEl.insertBefore(busEl, innerEl);
+                this.addTooltipForCard(busEl);
+                await this.animateSlideIn(busEl, this.getPlayerBoardElement(playerId), 520);
+            }
+        }
+
         this.clearDraftDataset(document.getElementById(`card-${busId}`));
-        this.bga.sounds.play('move');
+        this.updatePlayerCounts();
     }
 
-    notif_busSelected(args) {
-        // Just a visual highlight or log
+    async notif_busSelected(args) {
         this.bga.sounds.play('move');
+        const isMe = args.player_id == this.getCurrentPlayerId();
+        if (!isMe && args.card_id && this.areAnimationsActive()) {
+            const stackEl = document.getElementById(`bus-stack-${args.card_id}`);
+            const busEl = document.getElementById(`card-${args.card_id}`);
+            if (stackEl && busEl) {
+                stackEl.classList.add('buu_selected-stack');
+                busEl.classList.add('buu_selected');
+                await new Promise(resolve => setTimeout(resolve, 420));
+                stackEl.classList.remove('buu_selected-stack');
+                busEl.classList.remove('buu_selected');
+            }
+        }
     }
 
-    notif_passengerBoarded(args) {
+    async notif_passengerBoarded(args) {
         if (this.gamedatas?.waiting_room) {
             this.gamedatas.waiting_room = this.gamedatas.waiting_room.filter(c => Number(c.id) !== Number(args.passenger_id));
         }
         if (this.gamedatas?.platform_passengers && args.passenger_data) {
             this.gamedatas.platform_passengers.push(args.passenger_data);
         }
-        this.handleBoarding(args.bus_id, [args.passenger_id]);
+        await this.handleBoarding(args.bus_id, [args.passenger_id], 460);
     }
 
-    notif_passengerPlayed(args) {
+    async notif_passengerPlayed(args) {
+        const playerId = args.player_id;
         const pId = args.passenger_id;
+        if (args.hand_counts) {
+            this.updatePlayerHandCounts(playerId, args.hand_counts);
+        }
         if (this.gamedatas?.platform_passengers && args.passenger_data) {
             this.gamedatas.platform_passengers.push(args.passenger_data);
         }
+
         let pEl = document.getElementById(`card-${pId}`);
-        if (!pEl) {
-            // Passenger was in someone else's hand, need to create it
-            this.createCardElement(args.passenger_data, 'center-side'); // Temporary container
-            pEl = document.getElementById(`card-${pId}`);
+        if (!pEl && args.passenger_data) {
+            const busEl = document.getElementById(`card-${args.bus_id}`);
+            let inner = document.getElementById(`bus-${args.bus_id}-inner`);
+            if (!inner && busEl) {
+                const stack = busEl.parentElement;
+                stack.insertAdjacentHTML('beforeend', `<div id="bus-${args.bus_id}-inner" class="buu_bus-inner"></div>`);
+                inner = document.getElementById(`bus-${args.bus_id}-inner`);
+            }
+            if (inner) {
+                this.createCardElement(args.passenger_data, inner.id);
+                pEl = document.getElementById(`card-${pId}`);
+                this.addTooltipForCard(pEl);
+                this.bga.sounds.play('move');
+                await this.animateSlideIn(pEl, this.getPlayerBoardElement(playerId), 480);
+                this.updateStalledLoversVisuals();
+                this.updatePlayerCounts();
+                return;
+            }
         }
-        this.handleBoarding(args.bus_id, [pId]);
+        await this.handleBoarding(args.bus_id, [pId], 460);
+        this.updatePlayerCounts();
     }
 
-    notif_busDeparted(args) {
+    async notif_busDeparted(args) {
         const playerId = args.player_id;
         const busId = args.bus_id;
+        const isMe = playerId == this.getCurrentPlayerId();
+
         if (this.gamedatas?.platform_passengers) {
             this.gamedatas.platform_passengers = this.gamedatas.platform_passengers.filter(
                 p => Number(p.location_arg || p.card_location_arg) !== Number(busId)
             );
         }
+
+        if (!isMe) {
+            this.showBusDepartedPopup(busId, args.passenger_ids || []);
+        }
+
         const busEl = document.getElementById(`card-${busId}`);
         const stackEl = document.getElementById(`bus-stack-${busId}`);
         const toggleEl = document.getElementById(`bus-toggle-${busId}`);
+        const innerEl = document.getElementById(`bus-${busId}-inner`);
+        const passZone = document.getElementById(`passengers-zone-${playerId}`);
+        const depZone = document.getElementById('departed-buses-zone');
 
-        // 1. Move passengers out of the stack FIRST
-        args.passenger_ids.forEach(pId => {
+        const animPromises = [];
+
+        // 1. Move passengers out of the stack (flying to player board for observers)
+        (args.passenger_ids || []).forEach(pId => {
             const pEl = document.getElementById(`card-${pId}`);
             if (pEl) {
                 this.clearDraftDataset(pEl);
-                const passZone = document.getElementById(`passengers-zone-${playerId}`);
-                if (passZone) passZone.appendChild(pEl);
-                pEl.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual');
+                animPromises.push(this.animateCardToHiddenZone(pEl, passZone, playerId, 500));
             }
         });
-        this.updatePlayerCounts();
 
         // 2. Move bus to Departed
         if (busEl) {
             this.clearDraftDataset(busEl);
-            const depZone = document.getElementById('departed-buses-zone');
-            if (depZone) depZone.appendChild(busEl);
             busEl.classList.remove('buu_selected', 'buu_selectable', 'buu_stalled-visual', 'buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed', 'buu_unselectable-visual');
+            if (depZone) {
+                animPromises.push(this.animateSlideAndAttach(busEl, depZone, { duration: 550 }));
+            }
         }
+
+        this.bga.sounds.play('move');
+        await Promise.all(animPromises);
+        this.updatePlayerCounts();
+
         if (this.gamedatas) {
             if (!this.gamedatas.departed_buses) this.gamedatas.departed_buses = [];
             const bIdNum = Number(busId);
@@ -1919,16 +2451,10 @@ export class Game {
             }
         }
 
-        // 3. Cleanup stack and toggle
-        if (toggleEl) {
-            toggleEl.remove();
-        }
-
-        if (stackEl) {
-            stackEl.remove();
-        }
-
-        const innerEl = document.getElementById(`bus-${busId}-inner`);
+        // 3. Cleanup stack and toggle, and smoothly reflow remaining platform buses
+        const platformBeforeRects = this.captureCardRects('#platform .buu_bus-stack');
+        if (toggleEl) toggleEl.remove();
+        if (stackEl) stackEl.remove();
         if (innerEl) innerEl.remove();
 
         // 4. Re-arrange remaining buses in platform
@@ -1936,29 +2462,31 @@ export class Game {
             if (this.gamedatas) {
                 this.gamedatas.platform_buses = args.platform_buses;
             }
+            const platformEl = document.getElementById('platform');
             args.platform_buses.forEach(bus => {
                 const sEl = document.getElementById(`bus-stack-${bus.id}`);
-                if (sEl) {
-                    document.getElementById('platform').appendChild(sEl);
+                if (sEl && platformEl) {
+                    platformEl.appendChild(sEl);
                 }
             });
         }
-
-        const isMe = playerId == this.getCurrentPlayerId();
-        if (!isMe) {
-            this.showBusDepartedPopup(busId, args.passenger_ids || []);
-        }
-        this.bga.sounds.play('move');
+        await this.animateFlipElements(platformBeforeRects, 320);
     }
 
-    notif_passengerToUnhappies(args) {
+    async notif_passengerToUnhappies(args) {
+        if (this.gamedatas?.platform_passengers) {
+            this.gamedatas.platform_passengers = this.gamedatas.platform_passengers.filter(
+                p => Number(p.id || p.card_id) !== Number(args.passenger_id)
+            );
+        }
         const pEl = document.getElementById(`card-${args.passenger_id}`);
+        const unhappiesZone = document.getElementById(`unhappies-zone-${args.player_id}`);
+        this.bga.sounds.play('move');
         if (pEl) {
-            const unhappiesZone = document.getElementById(`unhappies-zone-${args.player_id}`);
-            if (unhappiesZone) unhappiesZone.appendChild(pEl);
+            this.clearDraftDataset(pEl);
+            await this.animateCardToHiddenZone(pEl, unhappiesZone, args.player_id, 480);
         }
         this.updatePlayerCounts();
-        this.bga.sounds.play('move');
     }
 
     notif_busStalled(args) {
@@ -1970,33 +2498,98 @@ export class Game {
         this.bga.gameui.showMessage(msg, 'info');
     }
 
-    notif_garageRefilled(args) {
+    async notif_garageRefilled(args) {
+        const garageEl = document.getElementById('garage');
+        const garageDeckEl = document.getElementById('garage-deck');
+        const garageDeckCountEl = document.getElementById('garage-deck-count');
+
+        if (args.deck_counts && garageDeckCountEl) {
+            garageDeckCountEl.textContent = String(Number(args.deck_counts.bus ?? 0));
+        }
+
+        const garageList = args.garage ? [...args.garage] : (args.newBuses ? [...args.newBuses] : []);
+        garageList.sort((a, b) => Number(a.location_arg || a.card_location_arg || 0) - Number(b.location_arg || b.card_location_arg || 0));
+
+        if (args.garage && this.gamedatas) {
+            this.gamedatas.garage = garageList;
+        }
+
+        this.bga.sounds.play('move');
+
+        if (garageEl) {
+            const validIds = new Set(garageList.map(b => Number(b.id || b.card_id)));
+
+            // Step 1: Slide existing buses smoothly down to their new rows
+            const beforeRects = this.captureCardRects('#garage .buu_card');
+            if (args.garage) {
+                garageEl.querySelectorAll('.buu_card').forEach(el => {
+                    if (!validIds.has(Number(el.dataset.id))) {
+                        el.remove();
+                    }
+                });
+            }
+
+            const newBusesToCreate = [];
+            garageList.forEach(bus => {
+                const bId = Number(bus.id || bus.card_id);
+                const pos = Number(bus.location_arg || bus.card_location_arg || 0);
+                const existingEl = document.getElementById(`card-${bId}`);
+                if (existingEl && existingEl.parentElement === garageEl) {
+                    this.selectCard(bId, false);
+                    this.clearDraftDataset(existingEl);
+                    existingEl.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual');
+                    existingEl.style.gridColumn = '1';
+                    existingEl.style.gridRow = pos >= 1 && pos <= 4 ? String(pos) : '';
+                } else {
+                    newBusesToCreate.push(bus);
+                }
+            });
+
+            await this.animateFlipElements(beforeRects, 400);
+
+            // Step 2: Slide newly drawn buses from the Garage Deck into the empty slots
+            const newBusPromises = [];
+            newBusesToCreate.forEach(bus => {
+                const bId = Number(bus.id || bus.card_id);
+                const pos = Number(bus.location_arg || bus.card_location_arg || 0);
+                let el = document.getElementById(`card-${bId}`);
+                if (!el) {
+                    this.createCardElement(bus, 'garage', pos);
+                    el = document.getElementById(`card-${bId}`);
+                    this.addTooltipForCard(el);
+                    if (el && garageDeckEl) {
+                        newBusPromises.push(this.animateSlideIn(el, garageDeckEl, 440));
+                    }
+                } else {
+                    newBusPromises.push(this.animateSlideAndAttach(el, garageEl, {
+                        duration: 420,
+                        gridColumn: '1',
+                        gridRow: pos >= 1 && pos <= 4 ? String(pos) : '',
+                    }));
+                }
+            });
+
+            if (newBusPromises.length > 0) {
+                await Promise.all(newBusPromises);
+            }
+        }
+
         if (args.deck_counts) {
             this.updateDeckVisuals(args.deck_counts);
-        }
-        if (args.garage) {
-            if (this.gamedatas) this.gamedatas.garage = args.garage;
-            document.getElementById('garage').innerHTML = '';
-            args.garage.sort((a, b) => (a.location_arg || a.card_location_arg) - (b.location_arg || b.card_location_arg));
-            args.garage.forEach(bus => {
-                this.createCardElement(bus, 'garage', bus.location_arg || bus.card_location_arg);
-            });
-        } else if (args.newBuses) {
-            args.newBuses.forEach(bus => {
-                this.createCardElement(bus, 'garage', bus.location_arg || bus.card_location_arg);
-            });
         }
 
         const activeState = this.bga.states.getCurrentPlayerStateName();
         if (activeState === 'RefillHand' && this.bga.players.isActive()) {
             this.setSelectable('bus', true, 'garage');
         }
-        this.bga.sounds.play('move');
     }
 
-    notif_starUsed(args) {
-        const isMe = args.player_id == this.bga.players.getCurrentPlayerId();
-        
+    async notif_starUsed(args) {
+        const playerId = args.player_id;
+        if (args.hand_counts) {
+            this.updatePlayerHandCounts(playerId, args.hand_counts);
+        }
+
         if (this.gamedatas && args.bus_data) {
             const bId = Number(args.bus_data.id || args.bus_data.card_id);
             if (this.gamedatas.garage) {
@@ -2018,36 +2611,67 @@ export class Game {
             }
         }
 
-        // 1. Add bus to platform (handles existing or new)
-        this.addBusToPlatform(args.bus_data);
-        this.clearDraftDataset(document.getElementById(`card-${args.bus_id}`));
-        
-        const innerEl = document.getElementById(`bus-${args.bus_id}-inner`);
+        this.bga.sounds.play('move');
 
-        // 2. Handle Star card movement into the bus
+        // 1. Move bus to platform (animating from Garage / Departed Buses for observers)
+        const { stackEl, innerEl } = this.ensureBusStack(args.bus_id);
+        let busEl = document.getElementById(`card-${args.bus_id}`);
+        if (busEl) {
+            busEl.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual');
+            if (busEl.parentElement !== stackEl) {
+                await this.animateSlideAndAttach(busEl, stackEl, { duration: 500, insertBefore: innerEl });
+            } else {
+                stackEl.insertBefore(busEl, innerEl);
+                busEl.style.gridColumn = '';
+                busEl.style.gridRow = '';
+            }
+        } else if (args.bus_data) {
+            this.createCardElement(args.bus_data, `bus-stack-${args.bus_id}`);
+            busEl = document.getElementById(`card-${args.bus_id}`);
+            if (busEl) {
+                stackEl.insertBefore(busEl, innerEl);
+                this.addTooltipForCard(busEl);
+                await this.animateSlideIn(busEl, this.getPlayerBoardElement(playerId), 500);
+            }
+        }
+        this.clearDraftDataset(document.getElementById(`card-${args.bus_id}`));
+
+        // 2. Move Star card into the bus
         let starEl = document.getElementById(`card-${args.star_id}`);
-        if (!starEl) {
-            // If it's not me, create the star card (since it was hidden in hand)
+        if (!starEl && args.star_data) {
             this.createCardElement(args.star_data, `bus-${args.bus_id}-inner`);
             starEl = document.getElementById(`card-${args.star_id}`);
-        }
-
-        if (starEl) {
+            this.addTooltipForCard(starEl);
+            if (starEl) {
+                await this.animateSlideIn(starEl, this.getPlayerBoardElement(playerId), 460);
+            }
+        } else if (starEl) {
             this.selectCard(args.star_id, false);
             this.clearDraftDataset(starEl);
             starEl.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual');
-            starEl.style.gridColumn = '';
-            starEl.style.gridRow = '';
-            innerEl.appendChild(starEl);
+            if (starEl.parentElement !== innerEl) {
+                await this.animateSlideAndAttach(starEl, innerEl, { duration: 460 });
+            } else {
+                starEl.style.gridColumn = '';
+                starEl.style.gridRow = '';
+            }
         }
-        
-        this.bga.sounds.play('move');
+
+        this.updatePlayerCounts();
     }
 
-    notif_handRefilled(args) {
-        const isMe = args.player_id == this.bga.players.getCurrentPlayerId();
-        
-        args.card_ids.forEach(cardId => {
+    async notif_handRefilled(args) {
+        const playerId = args.player_id;
+        const isMe = playerId == this.bga.players.getCurrentPlayerId();
+        if (args.hand_counts) {
+            this.updatePlayerHandCounts(playerId, args.hand_counts);
+        }
+
+        const playerBoardEl = this.getPlayerBoardElement(playerId);
+        const animPromises = [];
+
+        this.bga.sounds.play('move');
+        (args.card_ids || []).forEach(cardId => {
             if (this.gamedatas?.waiting_room) {
                 this.gamedatas.waiting_room = this.gamedatas.waiting_room.filter(c => Number(c.id || c.card_id) !== Number(cardId));
             }
@@ -2063,23 +2687,32 @@ export class Game {
                 if (isMe) {
                     const type = this.getCardType(cardId);
                     const containerId = type === 'bus' ? 'my-hand-buses' : 'my-hand-passengers';
-                    document.getElementById(containerId).appendChild(el);
-                    el.style.gridColumn = '';
-                    el.style.gridRow = '';
+                    const handContainer = document.getElementById(containerId);
+                    if (handContainer && el.parentElement !== handContainer) {
+                        animPromises.push(this.animateSlideAndAttach(el, handContainer, { duration: 420 }));
+                    } else {
+                        el.style.gridColumn = '';
+                        el.style.gridRow = '';
+                    }
                 } else {
-                    el.remove();
+                    animPromises.push(this.animateSlideOutAndDestroy(el, playerBoardEl, 460));
                 }
             }
         });
-        this.bga.sounds.play('move');
+
+        if (animPromises.length > 0) {
+            await Promise.all(animPromises);
+        }
+        this.updatePlayerCounts();
     }
 
     syncWaitingRoomDom(waitingRoomCards) {
-        if (!Array.isArray(waitingRoomCards)) return;
+        if (!Array.isArray(waitingRoomCards)) return [];
         if (this.gamedatas) {
             this.gamedatas.waiting_room = waitingRoomCards;
         }
         const wrContainer = document.getElementById('waiting-room');
+        const createdEls = [];
         waitingRoomCards.forEach(card => {
             const cardId = card.id || card.card_id;
             const locArg = Number(card.location_arg !== undefined ? card.location_arg : card.card_location_arg);
@@ -2087,6 +2720,8 @@ export class Game {
             if (!el) {
                 this.createCardElement(card, 'waiting-room', locArg);
                 el = document.getElementById(`card-${cardId}`);
+                this.addTooltipForCard(el);
+                if (el) createdEls.push(el);
             }
             if (el) {
                 this.selectCard(cardId, false);
@@ -2101,28 +2736,41 @@ export class Game {
                 el.style.gridRow = String(row);
             }
         });
+        return createdEls;
     }
 
-    notif_babiesPrioritized(args) {
-        if (args.waitingRoom) {
-            this.syncWaitingRoomDom(args.waitingRoom);
-        }
+    async notif_babiesPrioritized(args) {
         this.bga.sounds.play('move');
+        if (args.waitingRoom) {
+            const beforeRects = this.captureCardRects('#waiting-room .buu_card');
+            this.syncWaitingRoomDom(args.waitingRoom);
+            await this.animateFlipElements(beforeRects, 420);
+        }
     }
 
-    notif_waitingRoomSlid(args) {
-        if (args.waitingRoom) {
-            this.syncWaitingRoomDom(args.waitingRoom);
-        }
+    async notif_waitingRoomSlid(args) {
         this.bga.sounds.play('move');
+        if (args.waitingRoom) {
+            const beforeRects = this.captureCardRects('#waiting-room .buu_card');
+            this.syncWaitingRoomDom(args.waitingRoom);
+            await this.animateFlipElements(beforeRects, 420);
+        }
     }
 
-    notif_waitingRoomRefilled(args) {
-        if (args.deck_counts) {
-            this.updateDeckVisuals(args.deck_counts);
+    async notif_waitingRoomRefilled(args) {
+        const wrDeckEl = document.getElementById('waiting-room-deck');
+        const wrDeckCountEl = document.getElementById('waiting-room-deck-count');
+
+        if (args.deck_counts && wrDeckCountEl) {
+            wrDeckCountEl.textContent = String(Number(args.deck_counts.passenger ?? 0));
         }
+
+        this.bga.sounds.play('move');
+        const beforeRects = this.captureCardRects('#waiting-room .buu_card');
+        let createdEls = [];
+
         if (args.waitingRoom) {
-            this.syncWaitingRoomDom(args.waitingRoom);
+            createdEls = this.syncWaitingRoomDom(args.waitingRoom);
         } else if (args.newCards) {
             if (this.gamedatas) {
                 if (!this.gamedatas.waiting_room) this.gamedatas.waiting_room = [];
@@ -2132,8 +2780,23 @@ export class Game {
                 const cardId = card.id || card.card_id;
                 if (!document.getElementById(`card-${cardId}`)) {
                     this.createCardElement(card, 'waiting-room', card.location_arg);
+                    const el = document.getElementById(`card-${cardId}`);
+                    this.addTooltipForCard(el);
+                    if (el) createdEls.push(el);
                 }
             });
+        }
+
+        const animPromises = [this.animateFlipElements(beforeRects, 400)];
+        if (wrDeckEl && createdEls.length > 0) {
+            createdEls.forEach(el => {
+                animPromises.push(this.animateSlideIn(el, wrDeckEl, 440));
+            });
+        }
+        await Promise.all(animPromises);
+
+        if (args.deck_counts) {
+            this.updateDeckVisuals(args.deck_counts);
         }
 
         // If current player is refilling hand, mark these new passengers as selectable
@@ -2141,10 +2804,9 @@ export class Game {
         if (activeState === 'RefillHand' && this.bga.players.isActive()) {
             this.setSelectable('passenger', true, 'waiting-room');
         }
-        this.bga.sounds.play('move');
     }
 
-    handleBoarding(busId, passengerIds) {
+    async handleBoarding(busId, passengerIds, duration = 460) {
         const busEl = document.getElementById(`card-${busId}`);
         if (busEl) {
             let inner = document.getElementById(`bus-${busId}-inner`);
@@ -2153,19 +2815,22 @@ export class Game {
                 stack.insertAdjacentHTML('beforeend', `<div id="bus-${busId}-inner" class="buu_bus-inner"></div>`);
                 inner = document.getElementById(`bus-${busId}-inner`);
             }
-            passengerIds.forEach(pId => {
+            this.bga.sounds.play('move');
+            for (const pId of passengerIds) {
                 const pEl = document.getElementById(`card-${pId}`);
                 if (pEl) {
                     this.selectCard(pId, false);
                     this.clearDraftDataset(pEl);
                     pEl.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual');
-                    pEl.style.gridColumn = '';
-                    pEl.style.gridRow = '';
-                    inner.appendChild(pEl);
+                    if (pEl.parentElement !== inner) {
+                        await this.animateSlideAndAttach(pEl, inner, { duration });
+                    } else {
+                        pEl.style.gridColumn = '';
+                        pEl.style.gridRow = '';
+                    }
                 }
-            });
+            }
             this.updateStalledLoversVisuals();
-            this.bga.sounds.play('move');
         }
     }
 
@@ -2205,56 +2870,22 @@ export class Game {
     }
 
     notif_scoring(args) {
-        // Update the score counters in the BGA top panel
+        // Update the score counters in the BGA top panel (detailed table is shown via native BGA tableWindow)
         Object.keys(args.new_scores).forEach(pId => {
             const scoreCounter = this.bga.playerPanels.getScoreCounter(pId);
             if (scoreCounter) {
                 scoreCounter.toValue(args.new_scores[pId]);
             }
         });
-
-        // Show a custom popup dialog summarizing the points
-        const dialog = new ebg.popindialog();
-        dialog.create('roundScoringDialog');
-        dialog.setTitle(_("Round Scoring Details"));
-        
-        let html = `<div class="buu_scoring-popup">`;
-        
-        Object.keys(args.scores).forEach(pId => {
-            const playerDetails = args.scores[pId];
-            const playerName = this.gamedatas.players[pId].name;
-            const playerColor = this.gamedatas.players[pId].color;
-            
-            html += `
-                <div class="buu_player-scoring-block" style="border-left: 5px solid #${playerColor}; margin-bottom: 15px; padding-left: 10px;">
-                    <h4 style="margin-top: 0; margin-bottom: 5px; color: #${playerColor};">${playerName}</h4>
-                    <table class="buu_scoring-table" style="width: 100%; text-align: left; border-collapse: collapse;">
-                        <tr><td>${_("Passengers Transported (+1 pt)")}:</td><td style="text-align: right; font-weight: bold; color: green;">+${playerDetails.passengers}</td></tr>
-                        <tr><td>${_("Lovers Pairs Bonus (+4 pts)")}:</td><td style="text-align: right; font-weight: bold; color: green;">+${playerDetails.lovers_bonus}</td></tr>
-                        <tr><td>${_("Night Buses (+1 pt/pass on platform)")}:</td><td style="text-align: right; font-weight: bold; color: green;">+${playerDetails.night_buses}</td></tr>
-                        <tr><td>${_("Unhappy Passengers (-1 pt)")}:</td><td style="text-align: right; font-weight: bold; color: red;">${playerDetails.unhappies}</td></tr>
-                        <tr><td>${_("Passengers in Hand (-1 pt)")}:</td><td style="text-align: right; font-weight: bold; color: red;">${playerDetails.hand_passengers}</td></tr>
-                        <tr><td>${_("Buses in Hand (-capacity)")}:</td><td style="text-align: right; font-weight: bold; color: red;">${playerDetails.hand_buses}</td></tr>
-                        <tr style="border-top: 1px solid #ccc; font-weight: bold;"><td>${_("Round Total")}:</td><td style="text-align: right; font-size: 16px;">${playerDetails.total >= 0 ? '+' : ''}${playerDetails.total}</td></tr>
-                    </table>
-                </div>
-            `;
-        });
-        
-        html += `</div>`;
-        dialog.setContent(html);
-        dialog.show();
-
-        const underlayId = 'popin_roundScoringDialog_underlay';
-        if (document.getElementById(underlayId)) {
-            document.getElementById(underlayId).addEventListener('click', () => dialog.hide());
-        }
     }
 
     notif_newRound(args) {
         this.clearBoard();
         if (args.deck_counts) {
             this.updateDeckVisuals(args.deck_counts);
+        }
+        if (args.all_hand_counts) {
+            this.updateAllPlayersHandCounts(args.all_hand_counts);
         }
         if (this.gamedatas) {
             this.gamedatas.garage = args.garage || [];
@@ -2268,6 +2899,8 @@ export class Game {
         (args.waiting_room || []).forEach(card => {
             this.createCardElement(card, 'waiting-room', card.location_arg);
         });
+
+        this.setupTooltips();
     }
 
     notif_newHand(args) {
@@ -2285,6 +2918,7 @@ export class Game {
         });
 
         this.setupTooltips();
+        this.updatePlayerCounts();
         if (this.draftManager) {
             this.draftManager.reset();
         }

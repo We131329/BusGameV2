@@ -122,6 +122,7 @@ class RefillHand extends GameState
                 "player_name" => $this->game->getPlayerNameById($playerId),
                 "count" => count($validIds),
                 "card_ids" => $validIds,
+                "hand_counts" => $this->game->getPlayerHandCounts($playerId),
             ]);
         }
 

@@ -70,10 +70,17 @@ export class ActiveBus {
         const cannotPass = Boolean(this.args && this.args.cannotPass);
 
         if (this.starAbilityActive) {
-            // Keep stars in hand selectable so player can switch or deselect
-            this.getHandStars().forEach(s => {
-                const el = document.getElementById(`card-${s.id}`);
-                if (el) el.classList.add('buu_selectable');
+            const handStarIds = this.getHandStars().map(s => Number(s.id));
+            // Keep stars in hand selectable so player can switch or deselect; dim non-stars
+            document.querySelectorAll('#my-hand-passengers .buu_card').forEach(el => {
+                if (handStarIds.includes(Number(el.dataset.id))) {
+                    el.classList.add('buu_selectable');
+                } else {
+                    el.classList.add('buu_unselectable-visual');
+                }
+            });
+            document.querySelectorAll('#my-hand-buses .buu_card').forEach(el => {
+                el.classList.add('buu_unselectable-visual');
             });
 
             if (this.selectedStarId) {
@@ -87,6 +94,8 @@ export class ActiveBus {
                         const bColor = Math.floor(this.game.getCardTypeArg(bId) / 10);
                         if (bColor === starColor) {
                             el.classList.add('buu_selectable');
+                        } else {
+                            el.classList.add('buu_unselectable-visual');
                         }
                     });
                 }
@@ -100,9 +109,13 @@ export class ActiveBus {
                     el.classList.add('buu_unselectable-visual');
                 }
             });
-            this.getHandStars().forEach(s => {
-                const el = document.getElementById(`card-${s.id}`);
-                if (el) el.classList.add('buu_selectable');
+            const handStarIds = this.getHandStars().map(s => Number(s.id));
+            document.querySelectorAll('#my-hand-passengers .buu_card.buu_passenger').forEach(el => {
+                if (handStarIds.includes(Number(el.dataset.id))) {
+                    el.classList.add('buu_selectable');
+                } else {
+                    el.classList.add('buu_unselectable-visual');
+                }
             });
             
             // Buses on the platform

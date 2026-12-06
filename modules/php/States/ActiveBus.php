@@ -212,6 +212,7 @@ class ActiveBus extends GameState
             "bus_id" => $busId,
             "bus_data" => $this->game->cards->getCard($busId),
             "from_location" => $bus['card_location'],
+            "hand_counts" => $this->game->getPlayerHandCounts($playerId),
         ]);
         
         return WaitingRoom::class;
@@ -265,6 +266,7 @@ class ActiveBus extends GameState
                 "player_name" => $this->game->getPlayerNameById($playerId),
                 "card_id" => $cardId,
                 "bus_data" => $card, // Formatted Card object
+                "hand_counts" => $this->game->getPlayerHandCounts($playerId),
             ]);
         } else {
             $this->bga->notify->all("busSelected", clienttranslate('${player_name} selects a bus from the platform'), [
@@ -339,6 +341,7 @@ class ActiveBus extends GameState
                             "hand_card_data" => $this->game->cards->getCard($handCardId),
                             "target_card_id" => $targetCardId,
                             "target_card_data" => $this->game->cards->getCard($targetCardId),
+                            "hand_counts" => $this->game->getPlayerHandCounts($playerId),
                         ]);
                         if ($targetLoc === 'in_bus' && $targetLocArg > 0 && !in_array($targetLocArg, $candidateBusIds, true)) {
                             $candidateBusIds[] = $targetLocArg;
@@ -388,6 +391,7 @@ class ActiveBus extends GameState
                     "passenger_id" => $pId,
                     "passenger_data" => $card,
                     "bus_id" => $targetBusId,
+                    "hand_counts" => $this->game->getPlayerHandCounts($playerId),
                 ]);
                 if ($targetBusId > 0 && !in_array($targetBusId, $candidateBusIds, true)) {
                     $candidateBusIds[] = $targetBusId;
@@ -460,6 +464,7 @@ class ActiveBus extends GameState
                     "card_id" => $penaltyCardId,
                     "card_data" => $penaltyCard,
                     "new_unhappy_points" => $this->game->getUniqueValueFromDB("SELECT player_unhappy_points FROM player WHERE player_id = $playerId"),
+                    "hand_counts" => $this->game->getPlayerHandCounts($playerId),
                 ]);
             }
         }
@@ -497,6 +502,7 @@ class ActiveBus extends GameState
                     "player_name" => $this->game->getPlayerNameById($playerId),
                     "count" => count($validIds),
                     "card_ids" => $validIds,
+                    "hand_counts" => $this->game->getPlayerHandCounts($playerId),
                 ]);
             }
         }

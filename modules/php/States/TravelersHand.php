@@ -209,6 +209,7 @@ class TravelersHand extends GameState
                 "passenger_id" => $pId,
                 "passenger_data" => $card, // Consistent key names
                 "bus_id" => $busId,
+                "hand_counts" => $this->game->getPlayerHandCounts($playerId),
             ]);
 
             $departState = $this->game->checkBusDeparture($busId);

@@ -114,6 +114,63 @@ class EndScore extends \Bga\GameFramework\States\GameState
             "new_scores" => $newScores,
         ]);
 
+        // Native BGA tableWindow summarizing the round scoring breakdown
+        $nameRow = [''];
+        $passengersRow = [['str' => clienttranslate('Passengers Transported (+1)'), 'args' => []]];
+        $loversRow = [['str' => clienttranslate('Lovers Pairs Bonus (+4)'), 'args' => []]];
+        $nightBusesRow = [['str' => clienttranslate('Night Buses (+1/pass)'), 'args' => []]];
+        $unhappiesRow = [['str' => clienttranslate('Unhappy Passengers (-1)'), 'args' => []]];
+        $handPassRow = [['str' => clienttranslate('Passengers in Hand (-1)'), 'args' => []]];
+        $handBusesRow = [['str' => clienttranslate('Buses in Hand (-capacity)'), 'args' => []]];
+        $roundTotalRow = [['str' => clienttranslate('Round Total'), 'args' => []]];
+        $totalScoreRow = [['str' => clienttranslate('Total Score'), 'args' => []]];
+
+        foreach ($players as $pId => $player) {
+            $pId = (int)$pId;
+            $s = $scores[$pId];
+
+            $nameRow[] = [
+                'str' => '${player_name}',
+                'args' => ['player_name' => $player['player_name']],
+                'type' => 'header',
+            ];
+            $passengersRow[] = ($s['passengers'] > 0 ? '+' : '') . $s['passengers'];
+            $loversRow[] = ($s['lovers_bonus'] > 0 ? '+' : '') . $s['lovers_bonus'];
+            $nightBusesRow[] = ($s['night_buses'] > 0 ? '+' : '') . $s['night_buses'];
+            $unhappiesRow[] = (string) $s['unhappies'];
+            $handPassRow[] = (string) $s['hand_passengers'];
+            $handBusesRow[] = (string) $s['hand_buses'];
+            $roundTotalRow[] = [
+                'str' => '${val}',
+                'args' => ['val' => ($s['total'] > 0 ? '+' : '') . $s['total']],
+                'type' => 'header',
+            ];
+            $totalScoreRow[] = [
+                'str' => '${val}',
+                'args' => ['val' => (string) $newScores[$pId]],
+                'type' => 'header',
+            ];
+        }
+
+        $table = [
+            $nameRow,
+            $passengersRow,
+            $loversRow,
+            $nightBusesRow,
+            $unhappiesRow,
+            $handPassRow,
+            $handBusesRow,
+            $roundTotalRow,
+            $totalScoreRow,
+        ];
+
+        $this->game->bga->notify->all("tableWindow", '', [
+            "id" => 'roundScoring_' . $round,
+            "title" => $round === 1 ? clienttranslate("Round 1 Scoring") : clienttranslate("Round 2 Scoring"),
+            "table" => $table,
+            "closing" => clienttranslate("Close"),
+        ]);
+
         foreach ($players as $pId => $player) {
             $pId = (int)$pId;
             $this->game->bga->notify->all("message", clienttranslate('${player_name} scores ${points} points this round.'), [
@@ -199,6 +256,7 @@ class EndScore extends \Bga\GameFramework\States\GameState
             'garage' => array_values($this->game->cards->getCardsInLocation('garage')),
             'waiting_room' => array_values($this->game->cards->getCardsInLocation('waiting_room')),
             'deck_counts' => $this->game->getDeckCounts(),
+            'all_hand_counts' => $this->game->getAllPlayersHandCounts(),
         ]);
 
         // 8. Notify each player about their private hand

@@ -187,14 +187,14 @@
     position: absolute;
     top: 50%;
     left: 50%;
-    transform: translate(-50%, -50%) scale(0.85);
+    transform: translate(-50%, -50%) scale(1);
     background: rgba(0, 0, 0, 0.78);
     color: #fff;
     font-weight: bold;
     font-size: 18px;
     padding: 4px 12px;
     border-radius: 14px;
-    opacity: 0;
+    opacity: 1;
     transition: opacity 0.2s ease, transform 0.2s ease;
     pointer-events: none;
     z-index: 2;
@@ -203,15 +203,7 @@
 
 .buu_deck-card:hover .buu_deck-count-badge {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-}
-
-/* Always show deck count badge on responsive / tablet / mobile & touch devices */
-@media (max-width: 1024px), (hover: none), (pointer: coarse) {
-    .buu_deck-count-badge {
-        opacity: 1;
-        transform: translate(-50%, -50%) scale(1);
-    }
+    transform: translate(-50%, -50%) scale(1.08);
 }
 
 /* Responsive Layout - Preserving 3 columns layout on all screens */
@@ -312,9 +304,11 @@
 }
 
 .buu_card.buu_selectable {
-    outline: 4px dashed #2ecc71;
+    outline: 3px dashed #50ff00;
+    box-shadow: 0 0 8px rgba(46, 204, 113, 0.7);
     animation: pulse 1.5s infinite;
     border-radius: 8px;
+    cursor: pointer;
     z-index: 50;
 }
 
@@ -333,15 +327,14 @@
 }
 
 .buu_card.buu_unselectable-visual {
-    opacity: 0.6;
-    filter: grayscale(0.8);
-    cursor: default;
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 @keyframes pulse {
-    0% { outline-color: rgba(46, 204, 113, 0.7); }
-    50% { outline-color: rgba(46, 204, 113, 1); }
-    100% { outline-color: rgba(46, 204, 113, 0.7); }
+    0% { outline-color: rgba(80, 255, 0, 0.75); }
+    50% { outline-color: rgba(80, 255, 0, 1); }
+    100% { outline-color: rgba(80, 255, 0, 0.75); }
 }
 
 .buu_card-selection-order {
@@ -581,9 +574,14 @@
 }
 
 .buu_stat-row {
-    font-size: 14px;
+    font-size: 13px;
     color: #e74c3c;
     font-weight: bold;
+    line-height: 1.45;
+}
+
+.buu_stat-row-hand {
+    color: #2c3e50;
 }
 
 /* Help Button - LEFT Position as requested */

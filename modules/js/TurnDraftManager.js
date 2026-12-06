@@ -20,26 +20,68 @@ export class TurnDraftManager {
         this.departedNotifiedBuses = new Set();
     }
 
+    saveOriginalPosition(el) {
+        if (!el || !el.parentElement || el.dataset.originalParent) return;
+        el.dataset.originalParent = el.parentElement.id;
+        el.dataset.originalIndex = String(Array.from(el.parentElement.children).indexOf(el));
+        el.dataset.originalGridColumn = el.style.gridColumn || '';
+        el.dataset.originalGridRow = el.style.gridRow || '';
+    }
+
     restoreAllDomCards() {
+        const toRestoreByParent = new Map();
         document.querySelectorAll('.buu_card').forEach(el => {
             el.classList.remove('buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed', 'buu_stalled-visual', 'buu_drunkard-candidate', 'buu_stalled-lover');
             if (el.dataset.originalParent) {
-                const parent = document.getElementById(el.dataset.originalParent);
-                if (parent) {
-                    const innerEl = parent.classList.contains('buu_bus-stack') ? parent.querySelector('.buu_bus-inner') : null;
-                    if (innerEl && el.classList.contains('buu_bus')) {
-                        parent.insertBefore(el, innerEl);
-                    } else {
-                        parent.appendChild(el);
-                    }
-                    el.style.gridColumn = el.dataset.originalGridColumn || '';
-                    el.style.gridRow = el.dataset.originalGridRow || '';
+                const parentId = el.dataset.originalParent;
+                if (!toRestoreByParent.has(parentId)) {
+                    toRestoreByParent.set(parentId, []);
                 }
+                toRestoreByParent.get(parentId).push({
+                    el,
+                    index: Number(el.dataset.originalIndex ?? 9999),
+                    gridColumn: el.dataset.originalGridColumn || '',
+                    gridRow: el.dataset.originalGridRow || '',
+                });
                 delete el.dataset.originalParent;
+                delete el.dataset.originalIndex;
                 delete el.dataset.originalGridColumn;
                 delete el.dataset.originalGridRow;
             }
         });
+
+        toRestoreByParent.forEach((items, parentId) => {
+            const parent = document.getElementById(parentId);
+            if (!parent) return;
+            const isGrid = parentId === 'waiting-room' || parentId === 'garage';
+            items.sort((a, b) => a.index - b.index);
+            items.forEach(({ el, index, gridColumn, gridRow }) => {
+                const innerEl = parent.classList.contains('buu_bus-stack') ? parent.querySelector('.buu_bus-inner') : null;
+                if (innerEl && el.classList.contains('buu_bus')) {
+                    parent.insertBefore(el, innerEl);
+                } else if (index >= 0 && index < parent.children.length) {
+                    const refNode = parent.children[index];
+                    if (refNode && refNode !== el) {
+                        parent.insertBefore(el, refNode);
+                    } else if (el.parentElement !== parent) {
+                        parent.appendChild(el);
+                    }
+                } else {
+                    parent.appendChild(el);
+                }
+                if (this.game && typeof this.game.sanitizeCardStyle === 'function') {
+                    this.game.sanitizeCardStyle(el, isGrid);
+                }
+                if (isGrid) {
+                    el.style.gridColumn = gridColumn;
+                    el.style.gridRow = gridRow;
+                } else {
+                    el.style.gridColumn = '';
+                    el.style.gridRow = '';
+                }
+            });
+        });
+
         document.querySelectorAll('#platform .buu_bus-stack').forEach(stackEl => {
             stackEl.style.display = '';
             stackEl.style.zIndex = '';
@@ -50,6 +92,9 @@ export class TurnDraftManager {
     }
 
     reset() {
+        const beforeRects = (this.game && typeof this.game.captureCardRects === 'function')
+            ? this.game.captureCardRects('.buu_card')
+            : null;
         this.restoreAllDomCards();
         this.turnDraft = {
             busAction: null,
@@ -69,7 +114,7 @@ export class TurnDraftManager {
         this.stalledNotifiedBuses = new Set();
         this.departedNotifiedBuses = new Set();
         if (this.game && this.game.gamedatas) {
-            this.updateVisuals();
+            this.updateVisuals(beforeRects);
         }
     }
 
@@ -283,6 +328,7 @@ export class TurnDraftManager {
                 // Clear original parent datasets so committed cards don't revert on state reload
                 document.querySelectorAll('.buu_card').forEach(el => {
                     delete el.dataset.originalParent;
+                    delete el.dataset.originalIndex;
                     delete el.dataset.originalGridColumn;
                     delete el.dataset.originalGridRow;
                     el.classList.remove('buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed', 'buu_stalled-visual');
@@ -298,20 +344,26 @@ export class TurnDraftManager {
         const el = document.getElementById(`card-${cardId}`);
         const targetContainer = document.getElementById(targetContainerId);
         if (el && targetContainer) {
-            if (!el.dataset.originalParent && el.parentElement) {
-                el.dataset.originalParent = el.parentElement.id;
-                el.dataset.originalGridColumn = el.style.gridColumn || '';
-                el.dataset.originalGridRow = el.style.gridRow || '';
-            }
+            this.saveOriginalPosition(el);
             targetContainer.appendChild(el);
-            el.style.gridColumn = '';
-            el.style.gridRow = '';
+            if (this.game && typeof this.game.sanitizeCardStyle === 'function') {
+                this.game.sanitizeCardStyle(el, false);
+            } else {
+                el.style.gridColumn = '';
+                el.style.gridRow = '';
+            }
             el.classList.add('buu_draft-placed');
         }
     }
 
-    updateVisuals() {
+    updateVisuals(externalBeforeRects = null) {
         if (!this.game || !this.game.gamedatas) return;
+
+        const beforeRects = externalBeforeRects || (
+            typeof this.game.captureCardRects === 'function'
+                ? this.game.captureCardRects('.buu_card')
+                : null
+        );
 
         // 1. Always restore all draft-moved cards back to their start-of-turn positions before replaying draft chronologically
         this.restoreAllDomCards();
@@ -349,11 +401,7 @@ export class TurnDraftManager {
         if (this.turnDraft.busAction && this.turnDraft.busAction.busId) {
             const busId = Number(this.turnDraft.busAction.busId);
             const busEl = document.getElementById(`card-${busId}`);
-            if (busEl && busEl.parentElement && !busEl.dataset.originalParent) {
-                busEl.dataset.originalParent = busEl.parentElement.id;
-                busEl.dataset.originalGridColumn = busEl.style.gridColumn || '';
-                busEl.dataset.originalGridRow = busEl.style.gridRow || '';
-            }
+            this.saveOriginalPosition(busEl);
             const allBuses = (this.game.gamedatas.hand || [])
                 .concat(this.game.gamedatas.platform_buses || [])
                 .concat(this.game.gamedatas.garage || [])
@@ -381,32 +429,46 @@ export class TurnDraftManager {
             const handEl = document.getElementById(`card-${swap.handCardId}`);
             const targetEl = document.getElementById(`card-${swap.targetCardId}`);
             if (handEl && targetEl) {
-                if (!handEl.dataset.originalParent && handEl.parentElement) {
-                    handEl.dataset.originalParent = handEl.parentElement.id;
-                    handEl.dataset.originalGridColumn = handEl.style.gridColumn || '';
-                    handEl.dataset.originalGridRow = handEl.style.gridRow || '';
-                }
-                if (!targetEl.dataset.originalParent && targetEl.parentElement) {
-                    targetEl.dataset.originalParent = targetEl.parentElement.id;
-                    targetEl.dataset.originalGridColumn = targetEl.style.gridColumn || '';
-                    targetEl.dataset.originalGridRow = targetEl.style.gridRow || '';
-                }
+                this.saveOriginalPosition(handEl);
+                this.saveOriginalPosition(targetEl);
                 const targetParent = targetEl.parentElement;
                 const handParent = document.getElementById('my-hand-passengers');
                 if (targetParent && handParent) {
                     const targetGridCol = targetEl.style.gridColumn || targetEl.dataset.originalGridColumn || '';
                     const targetGridRow = targetEl.style.gridRow || targetEl.dataset.originalGridRow || '';
-                    targetParent.appendChild(handEl);
-                    if (targetParent.id === 'waiting-room') {
+                    const targetNextSibling = targetEl.nextSibling;
+                    const handNextSibling = (handEl.parentElement === handParent) ? handEl.nextSibling : null;
+
+                    // Place handEl at targetEl's exact DOM position (e.g., position 3 inside a bus)
+                    if (targetNextSibling && targetNextSibling.parentElement === targetParent) {
+                        targetParent.insertBefore(handEl, targetNextSibling);
+                    } else {
+                        targetParent.appendChild(handEl);
+                    }
+                    const targetIsGrid = targetParent.id === 'waiting-room';
+                    if (this.game && typeof this.game.sanitizeCardStyle === 'function') {
+                        this.game.sanitizeCardStyle(handEl, targetIsGrid);
+                    }
+                    if (targetIsGrid) {
                         handEl.style.gridColumn = targetGridCol;
                         handEl.style.gridRow = targetGridRow;
                     } else {
                         handEl.style.gridColumn = '';
                         handEl.style.gridRow = '';
                     }
-                    handParent.appendChild(targetEl);
-                    targetEl.style.gridColumn = '';
-                    targetEl.style.gridRow = '';
+
+                    // Place targetEl into hand at handEl's former slot
+                    if (handNextSibling && handNextSibling.parentElement === handParent) {
+                        handParent.insertBefore(targetEl, handNextSibling);
+                    } else {
+                        handParent.appendChild(targetEl);
+                    }
+                    if (this.game && typeof this.game.sanitizeCardStyle === 'function') {
+                        this.game.sanitizeCardStyle(targetEl, false);
+                    } else {
+                        targetEl.style.gridColumn = '';
+                        targetEl.style.gridRow = '';
+                    }
                     handEl.classList.remove('buu_draft-placed');
                     targetEl.classList.remove('buu_draft-placed');
                 }
@@ -611,5 +673,9 @@ export class TurnDraftManager {
 
         this.game.updatePlayerCounts();
         this.game.refreshTurnSelectability();
+
+        if (beforeRects && typeof this.game.animateFlipElements === 'function') {
+            this.game.animateFlipElements(beforeRects, 280);
+        }
     }
 }
