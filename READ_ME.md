@@ -24,7 +24,7 @@ It is built on the **Modern BGA Framework** using **PHP 8.2+ (Namespaced Class-b
 ```text
 buuuuuuus/
 ├── dbmodel.sql                        # Database schema (card, stack, player_unhappy_points)
-├── gameinfos.inc.php                  # BGA metadata (player counts, colors, studio config)
+├── gameinfos.jsonc                    # BGA metadata (player counts, colors, studio config)
 ├── material.inc.php                   # Game constants (colors, passenger abilities, capacities)
 ├── stats.json                         # Table and player statistics definitions
 ├── buuuuuuus.css                      # All game styling and sprite positioning (buu_ prefix)
@@ -62,7 +62,7 @@ buuuuuuus/
             ├── Penalty.php            # Penalty state (ID 14)
             ├── RefillHand.php         # Hand refill state (ID 15)
             ├── CorrupterSwap.php      # Corrupter ability state (ID 16)
-            ├── DrunkardChoice.js.php  # Drunkard ability state (ID 17)
+            ├── DrunkardChoice.php     # Drunkard ability state (ID 17)
             ├── NextPlayer.php         # End-of-turn cleanup, queue sliding, refilling & round-end check (ID 90)
             └── EndScore.php           # End-of-round scoring, Night Buses bonus & Round 2 setup (ID 95)
 ```
@@ -76,6 +76,7 @@ buuuuuuus/
 - **Waiting Room & Garage sliding and refilling between turns:** `onEnteringState()` in `modules/php/States/NextPlayer.php` and `applyBabyPriority()` / `slideAndRefillGarage()` in `modules/php/Game.php`
 - **Player panel hand counts (`Hand Passengers` & `Hand Bus(es)`):** `getPlayerHandCounts()` / `getAllPlayersHandCounts()` in `modules/php/Game.php` and `updatePlayerHandCounts()` in `modules/js/Game.js`
 - **Round-end detection & extra turns:** `getArgs()` / `actTriggerEnd()` in `modules/php/States/ActiveBus.php` and `NextPlayer.php`
+- **Rich Descriptive Logs with Mini-Card Sprites & i18n:** `getCardLogData()` / `getCardsLogData()` in `modules/php/Game.php`, `bgaFormatText()` / `formatCardLogHtml()` in `modules/js/Game.js`, and `.buu_log-card*` styles in `buuuuuuus.css`
 - **Round scoring, Night Buses & native `tableWindow`:** `onEnteringState()` in `modules/php/States/EndScore.php`
 
 ---
@@ -105,14 +106,18 @@ To provide a fast, modern, and forgiving user experience on BGA, an entire playe
 The client imports `bga-animations` (`1.x`) via `globalThis.importEsmLib('bga-animations', '1.x')` and instantiates `this.animationManager = new BgaAnimations.Manager({ animationsActive: () => this.bga.gameui.bgaAnimationsActive() })` so all animations automatically respect BGA user preferences and instant replays:
 
 1. **Sequential Cross-Zone Animations on Notifications (`async notif_*`):**
-   - `setupPromiseNotifications({ minDuration: 350, minDurationNoText: 1 })` awaits each `async notif_*` handler sequentially so observers and replays watch every move of a confirmed turn step-by-step instead of instantaneous flashes.
+   - `setupPromiseNotifications({ minDuration: 500, minDurationNoText: 1 })` awaits each `async notif_*` handler sequentially at a deliberate, easy-to-follow pace (`~840–1100 ms` per move) so opponents, spectators, and replays can clearly watch every step of a confirmed turn unfold.
    - **Zero-overlap Ghost Flight (`animateGhostFlight` / `animateGhostExit`):** Rather than relying on DOM placeholders that break CSS Grid cells (`#waiting-room`, `#garage`) or negative-margin bus stacks (`.buu_bus-inner`), the real card is immediately placed in its exact final DOM container, sibling index (e.g. exact slot in a Corrupter swap), and grid coordinates with `sanitizeCardStyle()`, while a `position: fixed; z-index: 9000` visual clone glides center-to-center from origin to destination.
-   - **Smart Active-Player Skip:** When the active player confirms their turn, cards already placed in their target containers by `TurnDraftManager` skip redundant re-animation.
-   - **Hidden Zone & Private Hand Flights:** Cards played from another player's hidden hand slide in from their player panel (`this.bga.playerPanels.getElement(playerId)`); cards taken on refill, swapped out by Corrupter, or transported on a departing bus glide smoothly toward their player panel.
+   - **Smart Active-Player Skip:** When the active player confirms their turn, cards already placed in their target containers by `TurnDraftManager` skip redundant re-animation, while local drafting clicks remain snappy (`280 ms`).
+   - **Hidden Zone & Private Hand Flights:** Cards played from another player's hidden hand slide in from their player panel (`this.bga.playerPanels.getElement(playerId)`); cards taken on refill (in parallel), swapped out by Corrupter, or transported on a departing bus glide smoothly toward their player panel.
 2. **Smooth Local Draft & Hand Sorting Transitions (FLIP):**
-   - `TurnDraftManager.updateVisuals()`, `TurnDraftManager.reset()`, and `Game.orderHandPassengers()` capture visible card rects (`captureCardRects()`) before DOM mutation and run `animateFlipElements()` (Web Animations API with safe `_buuOrigZIndex` restoration on rapid clicks) so every click, Corrupter swap, Undo, Reset, and Hand Sort glides smoothly without altering deterministic draft logic.
+   - `TurnDraftManager.updateVisuals()`, `TurnDraftManager.reset()`, and `Game.orderHandPassengers()` capture visible card rects (`captureCardRects()`) before DOM mutation and run `animateFlipElements()` (`260–280 ms`, Web Animations API with safe `_buuOrigZIndex` restoration on rapid clicks) so every click, Corrupter swap, Undo, Reset, and Hand Sort glides smoothly without altering deterministic draft logic.
 3. **Waiting Room & Garage Sliding + Deck Refills:**
-   - `notif_waitingRoomSlid`, `notif_babiesPrioritized`, `notif_waitingRoomRefilled`, and `notif_garageRefilled` preserve existing DOM card nodes, smoothly animate cards sliding downward into their new grid rows via `animateFlipElements()`, and then slide newly drawn cards out of `#waiting-room-deck` or `#garage-deck` into their exact target grid cells.
+   - `notif_waitingRoomSlid`, `notif_babiesPrioritized`, `notif_waitingRoomRefilled`, and `notif_garageRefilled` preserve existing DOM card nodes, smoothly animate cards sliding downward into their new grid rows via `animateFlipElements()` (`800–840 ms`), and then slide newly drawn cards out of `#waiting-room-deck` or `#garage-deck` (`880 ms`) into their exact target grid cells.
+
+### Rich Inline Logs & Full i18n
+- **Descriptive Card Badges in Logs (`bgaFormatText`):** All player-action and departure notifications (`busPlaced`, `busSelected`, `starUsed`, `passengerBoarded`, `passengerPlayed`, `corrupterSwap`, `drunkardVictimsSelected`, `busDeparted`, `busStalled`, `passengerToUnhappies`, `penaltyTaken`, `handRefilled`, `roundEndTriggered`) attach compact card descriptors via `Game::getCardLogData()` / `getCardsLogData()`. On the client, `Game.bgaFormatText(log, args)` converts every `*_log` field into a color-coded badge with a miniature card sprite (`.buu_log-card`, decoupled from `.buu_card` so board cleanup never deletes log icons). Automatic end-of-turn board refills (`waitingRoomRefilled`, `garageRefilled`) intentionally stay text-only to avoid cluttering the log.
+- **Complete Translation Coverage:** All UI headings, tooltips (including `material.inc.php` passenger names/descriptions translated client-side via `_()`), action buttons, status bar prompts, `tableWindow` headers, notification strings, `'i18n'` arguments, and color+card log templates (`_('${color} Bus (${capacity})')`, `_('${color} ${passenger}')`) are wired for BGA translation.
 
 ---
 
@@ -139,7 +144,7 @@ The client imports `bga-animations` (`1.x`) via `globalThis.importEsmLib('bga-an
 ### Turn Flow
 1. **Select / Place Active Bus:** Play a bus from hand to the platform, select a non-stalled bus on the platform, or use a *Star* from hand. *(Note: When the Garage and Waiting Room are empty, a player cannot "pass" — they must select a bus where at least 1 passenger can board, or trigger the end of the round if no boarding is possible).*
 2. **Waiting Room Boarding (Mandatory):** All eligible passengers at the front (Row 4) of Columns 1 and 2 must board the active bus (with *Baby* priority first).
-3. **Hand Boarding (Optional unless no Waiting Room boarding occurred while Garage & Waiting Room are empty):** Play eligible passengers from your hand onto the active bus (or play a *Baby* from your hand onto any matching-color bus on the platform), then click **Finish boarding** when done. When a bus departs, a floating **BUS DEPARTED** pop-up (styled in the bus color and displaying the passengers on board) appears briefly.
+3. **Hand Boarding (Optional unless no Waiting Room boarding occurred while Garage & Waiting Room are empty):** Play eligible passengers from your hand onto the active bus (or play a *Baby* from your hand onto any matching-color bus on the platform), then click the primary blue **Finish boarding** button when done. When a bus departs, a floating **BUS DEPARTED** pop-up (styled in the bus color and displaying the passengers on board) appears briefly.
 4. **Penalty ("Passing"):** If you did not use a *Star* and **0 passengers boarded** any bus during your turn, you must discard 1 passenger card from your hand to your *Unhappies* zone. **Bus cards and Lover cards cannot be selected for this penalty** (unless the player's hand contains *only* Lover passengers and/or Bus cards).
 5. **Refill Hand:** Must draw buses (from the bottom of the *Garage*, Row 4 upward) up to **2 buses**, and passengers (from the **front** of each column in the *Waiting Room*, Row 4 upward) up to **7 passengers**. The status bar dynamically prompts the exact number of Bus cards (`Y`) and Travelers (`Z`) remaining to pick. *(Skipped if your hand is completely empty, as the round ends immediately).*
 6. **End of Turn (`NextPlayer`):** Remaining cards in the *Waiting Room* and *Garage* slide down toward Row 4 without gaps, empty slots are refilled from the decks from bottom to top, and *Babies* in the *Waiting Room* advance to Row 4.

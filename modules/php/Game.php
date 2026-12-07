@@ -124,6 +124,39 @@ class Game extends \Bga\GameFramework\Table
         return (int) round($progression);
     }
 
+    public function getCardLogData($card): ?array
+    {
+        if (!$card) {
+            return null;
+        }
+        if (is_array($card)) {
+            $type = $card['type'] ?? ($card['card_type'] ?? null);
+            $typeArg = $card['type_arg'] ?? ($card['card_type_arg'] ?? null);
+        } else {
+            $type = $card->type ?? null;
+            $typeArg = $card->type_arg ?? null;
+        }
+        if ($type === null || $typeArg === null) {
+            return null;
+        }
+        return [
+            'type' => (string) $type,
+            'type_arg' => (int) $typeArg,
+        ];
+    }
+
+    public function getCardsLogData(array $cards): array
+    {
+        $list = [];
+        foreach ($cards as $card) {
+            $data = $this->getCardLogData($card);
+            if ($data !== null) {
+                $list[] = $data;
+            }
+        }
+        return $list;
+    }
+
     public function getDeckCounts(): array
     {
         return [
@@ -464,8 +497,9 @@ class Game extends \Bga\GameFramework\Table
                     }
                 }
                 if ($loverCount % 2 != 0) {
-                    $this->bga->notify->all("busStalled", clienttranslate('The bus is full but a Lover is missing their partner! It stalls.'), [
+                    $this->bga->notify->all("busStalled", clienttranslate('${bus_log} is full but a Lover is missing their partner! It stalls.'), [
                         "bus_id" => $busId,
+                        "bus_log" => $this->getCardLogData($busRow),
                     ]);
                     return null;
                 }
@@ -506,9 +540,10 @@ class Game extends \Bga\GameFramework\Table
                         }
                     }
                     
-                    $this->bga->notify->all("passengerToUnhappies", clienttranslate('A Lover is unhappy because of the General and being alone!'), [
+                    $this->bga->notify->all("passengerToUnhappies", clienttranslate('${passenger_log} is unhappy because of the General and being alone!'), [
                         "passenger_id" => $p->id,
                         "player_id" => $activePlayerId,
+                        "passenger_log" => $this->getCardLogData($p),
                     ]);
                 }
             }
@@ -543,10 +578,18 @@ class Game extends \Bga\GameFramework\Table
             $this->cards->moveCard($bus->id, 'platform', $index + 1);
         }
 
-        $this->bga->notify->all("busDeparted", clienttranslate('A bus has departed!'), [
+        $busCard = $this->cards->getCard($busId);
+        $passengersList = array_values($passengers);
+        $logMsg = !empty($passengersList)
+            ? clienttranslate('${bus_log} has departed with ${passengers_log}!')
+            : clienttranslate('${bus_log} has departed!');
+
+        $this->bga->notify->all("busDeparted", $logMsg, [
             "player_id" => $activePlayerId,
             "bus_id" => $busId,
-            "passenger_ids" => array_map(fn($p) => $p->id, array_values($passengers)),
+            "bus_log" => $this->getCardLogData($busCard),
+            "passenger_ids" => array_map(fn($p) => $p->id, $passengersList),
+            "passengers_log" => $this->getCardsLogData($passengersList),
             "platform_buses" => array_values($this->cards->getCardsInLocation('platform')),
         ]);
 

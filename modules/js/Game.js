@@ -1055,7 +1055,7 @@ export class Game {
                 </div>
                 <div id="bottom-layout">
                     <div id="left-side">
-                        <h3>Waiting Room</h3>
+                        <h3>${_("Waiting Room")}</h3>
                         <div id="waiting-room-deck-slot" class="buu_deck-slot">
                             <div id="waiting-room-deck" class="buu_deck-card buu_deck-passenger">
                                 <span id="waiting-room-deck-count" class="buu_deck-count-badge"></span>
@@ -1064,11 +1064,11 @@ export class Game {
                         <div id="waiting-room"></div>
                     </div>
                     <div id="center-side">
-                        <h3>Platform</h3>
+                        <h3>${_("Platform")}</h3>
                         <div id="platform"></div>
                     </div>
                     <div id="right-side">
-                        <h3>Garage</h3>
+                        <h3>${_("Garage")}</h3>
                         <div id="garage-deck-slot" class="buu_deck-slot">
                             <div id="garage-deck" class="buu_deck-card buu_deck-bus">
                                 <span id="garage-deck-count" class="buu_deck-count-badge"></span>
@@ -1086,7 +1086,7 @@ export class Game {
             <div id="departed-buses-container" class="buu_player-table">
                 <div class="buu_player-zones">
                     <div class="buu_zone">
-                        <h5>Departed Buses</h5>
+                        <h5>${_("Departed Buses")}</h5>
                         <div id="departed-buses-zone" class="buu_card-zone buu_departed-buses-zone"></div>
                     </div>
                 </div>
@@ -1114,11 +1114,11 @@ export class Game {
                 <div id="player-table-${player.id}" class="buu_player-table hide-zone">
                     <div class="buu_player-zones">
                         <div class="buu_zone hide-zone">
-                            <h5>Passengers</h5>
+                            <h5>${_("Passengers")}</h5>
                             <div id="passengers-zone-${player.id}" class="buu_card-zone"></div>
                         </div>
                         <div class="buu_zone hide-zone">
-                            <h5>Unhappies</h5>
+                            <h5>${_("Unhappies")}</h5>
                             <div id="unhappies-zone-${player.id}" class="buu_card-zone"></div>
                         </div>
                     </div>
@@ -1327,7 +1327,7 @@ export class Game {
         Object.entries(this.gamedatas.passenger_types).forEach(([type, data]) => {
             const nodes = document.querySelectorAll(`.buu_card.buu_passenger.buu_arg-${type}`);
             nodes.forEach(node => {
-                this.bga.gameui.addTooltip(node.id, `<b>${data.name}</b><br/>${data.description}`, '');
+                this.bga.gameui.addTooltip(node.id, `<b>${_(data.name)}</b><br/>${_(data.description)}`, '');
             });
         });
         
@@ -1338,7 +1338,8 @@ export class Game {
             const argClass = classList.find(c => c.startsWith('buu_arg-'));
             if (argClass) {
                 const cap = argClass.split('-')[1];
-                this.bga.gameui.addTooltip(node.id, `<b>Bus</b><br/>Capacity: ${cap} passengers`, '');
+                const capText = _('Capacity: ${cap} passengers').replace('${cap}', cap);
+                this.bga.gameui.addTooltip(node.id, `<b>${_('Bus')}</b><br/>${capText}`, '');
             }
         });
     }
@@ -1478,9 +1479,10 @@ export class Game {
         const arg = typeArg % 10;
         if (type === 'passenger' && this.gamedatas?.passenger_types?.[arg]) {
             const data = this.gamedatas.passenger_types[arg];
-            this.bga.gameui.addTooltip(el.id, `<b>${data.name}</b><br/>${data.description}`, '');
+            this.bga.gameui.addTooltip(el.id, `<b>${_(data.name)}</b><br/>${_(data.description)}`, '');
         } else if (type === 'bus' && arg > 0) {
-            this.bga.gameui.addTooltip(el.id, `<b>Bus</b><br/>Capacity: ${arg} passengers`, '');
+            const capText = _('Capacity: ${cap} passengers').replace('${cap}', arg);
+            this.bga.gameui.addTooltip(el.id, `<b>${_('Bus')}</b><br/>${capText}`, '');
         }
     }
 
@@ -1578,7 +1580,7 @@ export class Game {
         return promises.length > 0 ? Promise.all(promises) : Promise.resolve();
     }
 
-    async animateGhostFlight(el, fromRect, duration = 480) {
+    async animateGhostFlight(el, fromRect, duration = 960) {
         if (!el || !fromRect || !this.areAnimationsActive()) return;
         if (fromRect.width === 0 && fromRect.height === 0) return;
         if (!el.isConnected || el.closest('.hide-zone')) return;
@@ -1633,7 +1635,7 @@ export class Game {
         }
     }
 
-    async animateGhostExit(sourceEl, fromRect, toElement, duration = 460) {
+    async animateGhostExit(sourceEl, fromRect, toElement, duration = 920) {
         if (!sourceEl || !fromRect || !toElement || !this.areAnimationsActive()) return;
         if (fromRect.width === 0 || fromRect.height === 0) return;
 
@@ -1678,7 +1680,7 @@ export class Game {
 
     async animateSlideAndAttach(el, targetContainer, options = {}) {
         if (!el || !targetContainer) return;
-        const { duration = 480, insertBefore = null, keepGrid = false, gridColumn = null, gridRow = null } = options;
+        const { duration = 960, insertBefore = null, keepGrid = false, gridColumn = null, gridRow = null } = options;
 
         const targetIsGrid = targetContainer.id === 'waiting-room' || targetContainer.id === 'garage';
         const validInsertBefore = (insertBefore && insertBefore.parentElement === targetContainer) ? insertBefore : null;
@@ -1714,7 +1716,7 @@ export class Game {
         }
     }
 
-    async animateSlideIn(el, fromElement, duration = 480) {
+    async animateSlideIn(el, fromElement, duration = 960) {
         if (!el || !fromElement || !this.areAnimationsActive()) return;
         const fromRect = fromElement.getBoundingClientRect();
         if (fromRect.width === 0 && fromRect.height === 0) return;
@@ -1723,7 +1725,7 @@ export class Game {
         await this.animateGhostFlight(el, fromRect, duration);
     }
 
-    async animateSlideOutAndDestroy(el, toElement, duration = 460) {
+    async animateSlideOutAndDestroy(el, toElement, duration = 920) {
         if (!el) return;
         const fromRect = (!el.closest('.hide-zone') && this.areAnimationsActive()) ? el.getBoundingClientRect() : null;
         const snapshot = (fromRect && toElement) ? el.cloneNode(true) : null;
@@ -1733,7 +1735,7 @@ export class Game {
         }
     }
 
-    async animateCardToHiddenZone(el, hiddenZone, playerId, duration = 480) {
+    async animateCardToHiddenZone(el, hiddenZone, playerId, duration = 960) {
         if (!el) return;
         const alreadyInTarget = Boolean(hiddenZone && el.parentElement === hiddenZone);
         const playerBoardEl = this.getPlayerBoardElement(playerId);
@@ -1834,9 +1836,85 @@ export class Game {
         return names[abilityId] || 'Anon';
     }
 
+    getLogAbilityName(abilityId) {
+        const names = [
+            _('Anonymous'),
+            _('Surfer'),
+            _('Lovers'),
+            _('General'),
+            _('Star'),
+            _('Drunkard'),
+            _('Backpacker'),
+            _('Corrupter'),
+            _('Baby'),
+        ];
+        return names[abilityId] || _('Anonymous');
+    }
+
     getColorName(colorId) {
         const names = { 1: _('Blue'), 2: _('Red'), 3: _('Green'), 4: _('Yellow'), 5: _('Purple'), 6: _('Black') };
         return names[colorId] || '';
+    }
+
+    formatCardLogHtml(card) {
+        if (!card || typeof card !== 'object') return '';
+        const type = card.type || card.card_type;
+        const typeArg = Number(card.type_arg ?? card.card_type_arg ?? 0);
+        if (!type || !typeArg) return '';
+
+        const color = Math.floor(typeArg / 10);
+        const arg = typeArg % 10;
+        const colorName = this.getColorName(color);
+
+        if (type === 'bus') {
+            const label = colorName
+                ? _('${color} Bus (${capacity})').replace('${color}', colorName).replace('${capacity}', arg)
+                : _('Bus (${capacity})').replace('${capacity}', arg);
+            return `<span class="buu_log-card-badge"><span class="buu_log-card buu_log-bus buu_log-c-${color} buu_log-arg-${arg}"></span><span class="buu_log-card-label buu_log-color-${color}">${label}</span></span>`;
+        }
+
+        const abilityName = this.getLogAbilityName(arg);
+        if (arg === 6) {
+            return `<span class="buu_log-card-badge"><span class="buu_log-card buu_log-passenger buu_log-arg-6"></span><span class="buu_log-card-label buu_log-color-wild">${abilityName}</span></span>`;
+        }
+
+        const label = colorName
+            ? _('${color} ${passenger}').replace('${color}', colorName).replace('${passenger}', abilityName)
+            : abilityName;
+        return `<span class="buu_log-card-badge"><span class="buu_log-card buu_log-passenger buu_log-c-${color} buu_log-arg-${arg}"></span><span class="buu_log-card-label buu_log-color-${color}">${label}</span></span>`;
+    }
+
+    bgaFormatText(log, args) {
+        try {
+            if (log && args && !args.processed) {
+                const cardLogFields = [
+                    'bus_log',
+                    'star_log',
+                    'passenger_log',
+                    'card_log',
+                    'hand_card_log',
+                    'target_card_log',
+                    'victims_log',
+                    'passengers_log',
+                    'cards_log',
+                ];
+                cardLogFields.forEach(field => {
+                    if (!(field in args)) return;
+                    const val = args[field];
+                    if (typeof val === 'string') return;
+                    if (val === null || val === undefined) {
+                        args[field] = '';
+                    } else if (Array.isArray(val)) {
+                        args[field] = val.map(c => this.formatCardLogHtml(c)).filter(Boolean).join(', ');
+                    } else if (typeof val === 'object') {
+                        args[field] = this.formatCardLogHtml(val);
+                    }
+                });
+            }
+        } catch (e) {
+            console.error('bgaFormatText error:', log, args, e);
+        }
+        return { log, args };
     }
 
     onCardClick(cardId) {
@@ -1974,7 +2052,7 @@ export class Game {
 
     setupNotifications() {
         this.bga.notifications.setupPromiseNotifications({
-            minDuration: 350,
+            minDuration: 500,
             minDurationNoText: 1,
         });
     }
@@ -1982,10 +2060,22 @@ export class Game {
     notif_roundEndTriggered(args) {
         const handCards = args.hand ? Object.values(args.hand) : [];
         const descriptions = handCards.map(c => {
+            const type = c.type || c.card_type;
             const typeArg = Number(c.type_arg ?? c.card_type_arg ?? 0);
             const colorName = this.getColorName(Math.floor(typeArg / 10));
-            const abilityName = this.getAbilityName(typeArg % 10);
-            return `${colorName} ${abilityName}`;
+            const arg = typeArg % 10;
+            if (type === 'bus') {
+                return colorName
+                    ? _('${color} Bus (${capacity})').replace('${color}', colorName).replace('${capacity}', arg)
+                    : _('Bus (${capacity})').replace('${capacity}', arg);
+            }
+            const abilityName = this.getLogAbilityName(arg);
+            if (arg === 6) {
+                return abilityName;
+            }
+            return colorName
+                ? _('${color} ${passenger}').replace('${color}', colorName).replace('${passenger}', abilityName)
+                : abilityName;
         });
         const handText = descriptions.length > 0 ? descriptions.join(', ') : _('Empty');
         const msg = _('${player_name} shows hand (${cards}) and triggers the last turn of the round!')
@@ -2009,7 +2099,7 @@ export class Game {
             this.addTooltipForCard(el);
         } else if (el) {
             this.selectCard(cardId, false);
-            await this.animateCardToHiddenZone(el, targetZone, playerId, 460);
+            await this.animateCardToHiddenZone(el, targetZone, playerId, 920);
         }
         this.clearDraftDataset(el);
 
@@ -2050,7 +2140,7 @@ export class Game {
             if (el) {
                 this.selectCard(vId, false);
                 this.clearDraftDataset(el);
-                animPromises.push(this.animateCardToHiddenZone(el, unhappiesZone, playerId, 500));
+                animPromises.push(this.animateCardToHiddenZone(el, unhappiesZone, playerId, 1000));
             }
         });
 
@@ -2060,7 +2150,7 @@ export class Game {
             const pEl = document.getElementById(`card-${pId}`);
             if (pEl) {
                 this.clearDraftDataset(pEl);
-                animPromises.push(this.animateCardToHiddenZone(pEl, passZone, playerId, 500));
+                animPromises.push(this.animateCardToHiddenZone(pEl, passZone, playerId, 1000));
             }
         });
 
@@ -2069,7 +2159,7 @@ export class Game {
                 const pId = Number(pEl.dataset.id);
                 if (!handledIds.has(pId)) {
                     this.clearDraftDataset(pEl);
-                    animPromises.push(this.animateCardToHiddenZone(pEl, passZone, playerId, 500));
+                    animPromises.push(this.animateCardToHiddenZone(pEl, passZone, playerId, 1000));
                 }
             });
         }
@@ -2079,7 +2169,7 @@ export class Game {
             this.clearDraftDataset(busEl);
             busEl.classList.remove('buu_selected', 'buu_selectable', 'buu_stalled-visual', 'buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed', 'buu_unselectable-visual');
             if (depZone) {
-                animPromises.push(this.animateSlideAndAttach(busEl, depZone, { duration: 550 }));
+                animPromises.push(this.animateSlideAndAttach(busEl, depZone, { duration: 1100 }));
             }
         }
 
@@ -2119,7 +2209,7 @@ export class Game {
                 }
             });
         }
-        await this.animateFlipElements(platformBeforeRects, 320);
+        await this.animateFlipElements(platformBeforeRects, 640);
     }
 
     async notif_corrupterSwap(args) {
@@ -2208,14 +2298,14 @@ export class Game {
                     }
                     this.sanitizeCardStyle(targetEl, false);
                     if (targetFromRect) {
-                        animPromises.push(this.animateGhostFlight(targetEl, targetFromRect, 480));
+                        animPromises.push(this.animateGhostFlight(targetEl, targetFromRect, 960));
                     }
                 }
             } else {
                 const targetSnapshot = (targetFromRect && playerBoardEl) ? targetEl.cloneNode(true) : null;
                 targetEl.remove();
                 if (targetSnapshot && targetFromRect && playerBoardEl) {
-                    animPromises.push(this.animateGhostExit(targetSnapshot, targetFromRect, playerBoardEl, 480));
+                    animPromises.push(this.animateGhostExit(targetSnapshot, targetFromRect, playerBoardEl, 960));
                 }
             }
         }
@@ -2240,7 +2330,7 @@ export class Game {
                         handEl.style.gridRow = destRow;
                     }
                     if (handFromRect) {
-                        animPromises.push(this.animateGhostFlight(handEl, handFromRect, 500));
+                        animPromises.push(this.animateGhostFlight(handEl, handFromRect, 1000));
                     }
                 }
             } else if (handEl) {
@@ -2263,7 +2353,7 @@ export class Game {
                         handEl.style.gridRow = destRow;
                     }
                     if (handFromRect) {
-                        animPromises.push(this.animateGhostFlight(handEl, handFromRect, 480));
+                        animPromises.push(this.animateGhostFlight(handEl, handFromRect, 960));
                     }
                 }
             }
@@ -2315,7 +2405,7 @@ export class Game {
             if (orderEl) orderEl.textContent = '';
 
             if (busEl.parentElement !== stackEl) {
-                await this.animateSlideAndAttach(busEl, stackEl, { duration: 500, insertBefore: innerEl });
+                await this.animateSlideAndAttach(busEl, stackEl, { duration: 1000, insertBefore: innerEl });
             } else {
                 stackEl.insertBefore(busEl, innerEl);
                 busEl.style.gridColumn = '';
@@ -2327,7 +2417,7 @@ export class Game {
             if (busEl) {
                 stackEl.insertBefore(busEl, innerEl);
                 this.addTooltipForCard(busEl);
-                await this.animateSlideIn(busEl, this.getPlayerBoardElement(playerId), 520);
+                await this.animateSlideIn(busEl, this.getPlayerBoardElement(playerId), 1040);
             }
         }
 
@@ -2344,7 +2434,7 @@ export class Game {
             if (stackEl && busEl) {
                 stackEl.classList.add('buu_selected-stack');
                 busEl.classList.add('buu_selected');
-                await new Promise(resolve => setTimeout(resolve, 420));
+                await new Promise(resolve => setTimeout(resolve, 840));
                 stackEl.classList.remove('buu_selected-stack');
                 busEl.classList.remove('buu_selected');
             }
@@ -2358,7 +2448,7 @@ export class Game {
         if (this.gamedatas?.platform_passengers && args.passenger_data) {
             this.gamedatas.platform_passengers.push(args.passenger_data);
         }
-        await this.handleBoarding(args.bus_id, [args.passenger_id], 460);
+        await this.handleBoarding(args.bus_id, [args.passenger_id], 920);
     }
 
     async notif_passengerPlayed(args) {
@@ -2385,13 +2475,13 @@ export class Game {
                 pEl = document.getElementById(`card-${pId}`);
                 this.addTooltipForCard(pEl);
                 this.bga.sounds.play('move');
-                await this.animateSlideIn(pEl, this.getPlayerBoardElement(playerId), 480);
+                await this.animateSlideIn(pEl, this.getPlayerBoardElement(playerId), 960);
                 this.updateStalledLoversVisuals();
                 this.updatePlayerCounts();
                 return;
             }
         }
-        await this.handleBoarding(args.bus_id, [pId], 460);
+        await this.handleBoarding(args.bus_id, [pId], 920);
         this.updatePlayerCounts();
     }
 
@@ -2424,7 +2514,7 @@ export class Game {
             const pEl = document.getElementById(`card-${pId}`);
             if (pEl) {
                 this.clearDraftDataset(pEl);
-                animPromises.push(this.animateCardToHiddenZone(pEl, passZone, playerId, 500));
+                animPromises.push(this.animateCardToHiddenZone(pEl, passZone, playerId, 1000));
             }
         });
 
@@ -2433,7 +2523,7 @@ export class Game {
             this.clearDraftDataset(busEl);
             busEl.classList.remove('buu_selected', 'buu_selectable', 'buu_stalled-visual', 'buu_draft-placed', 'buu_draft-selected', 'buu_draft-departed', 'buu_unselectable-visual');
             if (depZone) {
-                animPromises.push(this.animateSlideAndAttach(busEl, depZone, { duration: 550 }));
+                animPromises.push(this.animateSlideAndAttach(busEl, depZone, { duration: 1100 }));
             }
         }
 
@@ -2474,7 +2564,7 @@ export class Game {
                 }
             });
         }
-        await this.animateFlipElements(platformBeforeRects, 320);
+        await this.animateFlipElements(platformBeforeRects, 640);
     }
 
     async notif_passengerToUnhappies(args) {
@@ -2488,7 +2578,7 @@ export class Game {
         this.bga.sounds.play('move');
         if (pEl) {
             this.clearDraftDataset(pEl);
-            await this.animateCardToHiddenZone(pEl, unhappiesZone, args.player_id, 480);
+            await this.animateCardToHiddenZone(pEl, unhappiesZone, args.player_id, 960);
         }
         this.updatePlayerCounts();
     }
@@ -2549,7 +2639,7 @@ export class Game {
                 }
             });
 
-            await this.animateFlipElements(beforeRects, 400);
+            await this.animateFlipElements(beforeRects, 800);
 
             // Step 2: Slide newly drawn buses from the Garage Deck into the empty slots
             const newBusPromises = [];
@@ -2562,11 +2652,11 @@ export class Game {
                     el = document.getElementById(`card-${bId}`);
                     this.addTooltipForCard(el);
                     if (el && garageDeckEl) {
-                        newBusPromises.push(this.animateSlideIn(el, garageDeckEl, 440));
+                        newBusPromises.push(this.animateSlideIn(el, garageDeckEl, 880));
                     }
                 } else {
                     newBusPromises.push(this.animateSlideAndAttach(el, garageEl, {
-                        duration: 420,
+                        duration: 840,
                         gridColumn: '1',
                         gridRow: pos >= 1 && pos <= 4 ? String(pos) : '',
                     }));
@@ -2623,7 +2713,7 @@ export class Game {
         if (busEl) {
             busEl.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual');
             if (busEl.parentElement !== stackEl) {
-                await this.animateSlideAndAttach(busEl, stackEl, { duration: 500, insertBefore: innerEl });
+                await this.animateSlideAndAttach(busEl, stackEl, { duration: 1000, insertBefore: innerEl });
             } else {
                 stackEl.insertBefore(busEl, innerEl);
                 busEl.style.gridColumn = '';
@@ -2635,7 +2725,7 @@ export class Game {
             if (busEl) {
                 stackEl.insertBefore(busEl, innerEl);
                 this.addTooltipForCard(busEl);
-                await this.animateSlideIn(busEl, this.getPlayerBoardElement(playerId), 500);
+                await this.animateSlideIn(busEl, this.getPlayerBoardElement(playerId), 1000);
             }
         }
         this.clearDraftDataset(document.getElementById(`card-${args.bus_id}`));
@@ -2647,14 +2737,14 @@ export class Game {
             starEl = document.getElementById(`card-${args.star_id}`);
             this.addTooltipForCard(starEl);
             if (starEl) {
-                await this.animateSlideIn(starEl, this.getPlayerBoardElement(playerId), 460);
+                await this.animateSlideIn(starEl, this.getPlayerBoardElement(playerId), 920);
             }
         } else if (starEl) {
             this.selectCard(args.star_id, false);
             this.clearDraftDataset(starEl);
             starEl.classList.remove('buu_selected', 'buu_selectable', 'buu_unselectable-visual');
             if (starEl.parentElement !== innerEl) {
-                await this.animateSlideAndAttach(starEl, innerEl, { duration: 460 });
+                await this.animateSlideAndAttach(starEl, innerEl, { duration: 920 });
             } else {
                 starEl.style.gridColumn = '';
                 starEl.style.gridRow = '';
@@ -2693,13 +2783,13 @@ export class Game {
                     const containerId = type === 'bus' ? 'my-hand-buses' : 'my-hand-passengers';
                     const handContainer = document.getElementById(containerId);
                     if (handContainer && el.parentElement !== handContainer) {
-                        animPromises.push(this.animateSlideAndAttach(el, handContainer, { duration: 420 }));
+                        animPromises.push(this.animateSlideAndAttach(el, handContainer, { duration: 840 }));
                     } else {
                         el.style.gridColumn = '';
                         el.style.gridRow = '';
                     }
                 } else {
-                    animPromises.push(this.animateSlideOutAndDestroy(el, playerBoardEl, 460));
+                    animPromises.push(this.animateSlideOutAndDestroy(el, playerBoardEl, 920));
                 }
             }
         });
@@ -2748,7 +2838,7 @@ export class Game {
         if (args.waitingRoom) {
             const beforeRects = this.captureCardRects('#waiting-room .buu_card');
             this.syncWaitingRoomDom(args.waitingRoom);
-            await this.animateFlipElements(beforeRects, 420);
+            await this.animateFlipElements(beforeRects, 840);
         }
     }
 
@@ -2757,7 +2847,7 @@ export class Game {
         if (args.waitingRoom) {
             const beforeRects = this.captureCardRects('#waiting-room .buu_card');
             this.syncWaitingRoomDom(args.waitingRoom);
-            await this.animateFlipElements(beforeRects, 420);
+            await this.animateFlipElements(beforeRects, 840);
         }
     }
 
@@ -2791,10 +2881,10 @@ export class Game {
             });
         }
 
-        const animPromises = [this.animateFlipElements(beforeRects, 400)];
+        const animPromises = [this.animateFlipElements(beforeRects, 800)];
         if (wrDeckEl && createdEls.length > 0) {
             createdEls.forEach(el => {
-                animPromises.push(this.animateSlideIn(el, wrDeckEl, 440));
+                animPromises.push(this.animateSlideIn(el, wrDeckEl, 880));
             });
         }
         await Promise.all(animPromises);
@@ -2810,7 +2900,7 @@ export class Game {
         }
     }
 
-    async handleBoarding(busId, passengerIds, duration = 460) {
+    async handleBoarding(busId, passengerIds, duration = 920) {
         const busEl = document.getElementById(`card-${busId}`);
         if (busEl) {
             let inner = document.getElementById(`bus-${busId}-inner`);

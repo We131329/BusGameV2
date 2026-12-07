@@ -127,10 +127,16 @@ class TravelersHand extends GameState
             $this->game->setGameStateValue('round_end_trigger', $activePlayerId);
             $this->game->setGameStateValue('remaining_turns', $playerCount - 1);
 
-            $this->bga->notify->all("roundEndTriggered", clienttranslate('${player_name} cannot play and the Garage is empty! One last turn for everyone else.'), [
+            $revealedHand = array_values($this->game->cards->getCardsInLocation('hand', $activePlayerId));
+            $logMsg = !empty($revealedHand)
+                ? clienttranslate('${player_name} cannot play and the Garage is empty! Hand: ${cards_log}. One last turn for everyone else.')
+                : clienttranslate('${player_name} cannot play and the Garage is empty! One last turn for everyone else.');
+
+            $this->bga->notify->all("roundEndTriggered", $logMsg, [
                 "player_id" => $activePlayerId,
                 "player_name" => $this->game->getPlayerNameById($activePlayerId),
-                "hand" => $this->game->cards->getCardsInLocation('hand', $activePlayerId),
+                "hand" => $revealedHand,
+                "cards_log" => $this->game->getCardsLogData($revealedHand),
             ]);
         } else {
             $this->bga->notify->all("message", clienttranslate('${player_name} also skips their turn as they have no valid moves.'), [
@@ -177,10 +183,11 @@ class TravelersHand extends GameState
             $pRow = $this->game->getObjectFromDB($sql);
             if ((int)$pRow['card_type_arg'] % 10 == PASSENGER_SURFER) {
                 if ($this->game->getBoardingError($busId, $pId) !== null) {
-                    $this->bga->notify->all("passengerReturns", clienttranslate('${player_name}\'s Surfer doesn\'t fit and returns to hand'), [
+                    $this->bga->notify->all("passengerReturns", clienttranslate('${player_name}\'s ${passenger_log} doesn\'t fit and returns to hand'), [
                         "player_id" => $playerId,
                         "player_name" => $this->game->getPlayerNameById($playerId),
                         "passenger_id" => $pId,
+                        "passenger_log" => $this->game->getCardLogData($pRow),
                     ]);
                     continue; // Doesn't board
                 }
@@ -203,12 +210,15 @@ class TravelersHand extends GameState
             
             $successfullyBoardedCount++;
 
-            $this->bga->notify->all("passengerPlayed", clienttranslate('${player_name} plays a passenger from hand'), [
+            $busCard = $this->game->cards->getCard($busId);
+            $this->bga->notify->all("passengerPlayed", clienttranslate('${player_name} plays ${passenger_log} from hand onto ${bus_log}'), [
                 "player_id" => $playerId,
                 "player_name" => $this->game->getPlayerNameById($playerId),
                 "passenger_id" => $pId,
                 "passenger_data" => $card, // Consistent key names
+                "passenger_log" => $this->game->getCardLogData($card),
                 "bus_id" => $busId,
+                "bus_log" => $this->game->getCardLogData($busCard),
                 "hand_counts" => $this->game->getPlayerHandCounts($playerId),
             ]);
 

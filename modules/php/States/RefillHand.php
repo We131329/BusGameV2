@@ -98,6 +98,7 @@ class RefillHand extends GameState
         $currentPassCount = count(array_filter($currentHand, fn($c) => $c->type === 'passenger'));
 
         $validIds = [];
+        $refilledCards = [];
         foreach ($ids as $cardId) {
             $card = $this->game->cards->getCard($cardId);
             if (!$card) continue;
@@ -106,22 +107,29 @@ class RefillHand extends GameState
                     $this->game->cards->moveCard($cardId, 'hand', $playerId);
                     $currentBusCount++;
                     $validIds[] = $cardId;
+                    $refilledCards[] = $card;
                 }
             } else if ($card->type === 'passenger') {
                 if ($currentPassCount < 7) {
                     $this->game->cards->moveCard($cardId, 'hand', $playerId);
                     $currentPassCount++;
                     $validIds[] = $cardId;
+                    $refilledCards[] = $card;
                 }
             }
         }
         
         if (!empty($validIds)) {
-            $this->bga->notify->all("handRefilled", clienttranslate('${player_name} refills hand with ${count} cards'), [
+            $refillCount = count($validIds);
+            $logMsg = $refillCount === 1
+                ? clienttranslate('${player_name} refills hand with 1 card: ${cards_log}')
+                : clienttranslate('${player_name} refills hand with ${count} cards: ${cards_log}');
+            $this->bga->notify->all("handRefilled", $logMsg, [
                 "player_id" => $playerId,
                 "player_name" => $this->game->getPlayerNameById($playerId),
-                "count" => count($validIds),
+                "count" => $refillCount,
                 "card_ids" => $validIds,
+                "cards_log" => $this->game->getCardsLogData($refilledCards),
                 "hand_counts" => $this->game->getPlayerHandCounts($playerId),
             ]);
         }

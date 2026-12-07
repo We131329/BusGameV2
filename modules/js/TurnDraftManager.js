@@ -281,7 +281,7 @@ export class TurnDraftManager {
                 this.turnDraft.handSkipped = true;
                 this.updateVisuals();
                 if (onUpdateStateCallback) onUpdateStateCallback();
-            }, { color: 'gray' });
+            }, { color: 'primary' });
         }
 
         if (this.game.canSkipCorrupter()) {

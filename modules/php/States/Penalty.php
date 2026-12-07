@@ -74,11 +74,13 @@ class Penalty extends GameState
         // Increase unhappy points
         Game::DbQuery("UPDATE player SET player_unhappy_points = player_unhappy_points + 1 WHERE player_id = $playerId");
 
-        $this->bga->notify->all("penaltyTaken", clienttranslate('${player_name} takes a penalty and moves a card to Unhappies'), [
+        $penaltyCard = $this->game->cards->getCard($cardId);
+        $this->bga->notify->all("penaltyTaken", clienttranslate('${player_name} takes a penalty and moves ${card_log} to Unhappies'), [
             "player_id" => $playerId,
             "player_name" => $this->game->getPlayerNameById($playerId),
             "card_id" => $cardId,
-            "card_data" => $this->game->cards->getCard($cardId),
+            "card_data" => $penaltyCard,
+            "card_log" => $this->game->getCardLogData($penaltyCard),
             "new_unhappy_points" => $this->game->getUniqueValueFromDB("SELECT player_unhappy_points FROM player WHERE player_id = $playerId"),
             "hand_counts" => $this->game->getPlayerHandCounts($playerId),
         ]);

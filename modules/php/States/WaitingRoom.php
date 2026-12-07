@@ -110,10 +110,11 @@ class WaitingRoom extends GameState
             
             if ($bottomId !== $pId) {
                 // This card was behind someone else.
-                $this->bga->notify->all("passengerStayed", clienttranslate('${player_name}\'s passenger is blocked and stays in Waiting Room'), [
+                $this->bga->notify->all("passengerStayed", clienttranslate('${player_name}\'s ${passenger_log} is blocked and stays in Waiting Room'), [
                     "player_id" => $playerId,
                     "player_name" => $this->game->getPlayerNameById($playerId),
                     "passenger_id" => $pId,
+                    "passenger_log" => $this->game->getCardLogData($p),
                 ]);
                 continue;
             }
@@ -121,10 +122,12 @@ class WaitingRoom extends GameState
             // 2. Check if fits (includes color check now)
             $error = $this->game->getBoardingError($busId, $pId);
             if ($error !== null) {
-                $this->bga->notify->all("passengerStayed", clienttranslate('${player_name}\'s passenger stays in Waiting Room: ${error_msg}'), [
+                $this->bga->notify->all("passengerStayed", clienttranslate('${player_name}\'s ${passenger_log} stays in Waiting Room: ${error_msg}'), [
+                    "i18n" => ["error_msg"],
                     "player_id" => $playerId,
                     "player_name" => $this->game->getPlayerNameById($playerId),
                     "passenger_id" => $pId,
+                    "passenger_log" => $this->game->getCardLogData($p),
                     "error_msg" => $error == "Wrong color" ? clienttranslate("Wrong color") : clienttranslate("Bus is full"),
                 ]);
                 continue;
@@ -146,11 +149,16 @@ class WaitingRoom extends GameState
             
             $successfullyBoardedCount++;
 
-            $this->bga->notify->all("passengerBoarded", clienttranslate('${player_name} boards a passenger from Waiting Room'), [
+            $cardObj = $this->game->cards->getCard($pId);
+            $busCard = $this->game->cards->getCard($busId);
+            $this->bga->notify->all("passengerBoarded", clienttranslate('${player_name} boards ${passenger_log} from Waiting Room onto ${bus_log}'), [
                 "player_id" => $playerId,
                 "player_name" => $this->game->getPlayerNameById($playerId),
                 "passenger_id" => $pId,
+                "passenger_data" => $cardObj,
+                "passenger_log" => $this->game->getCardLogData($cardObj),
                 "bus_id" => $busId,
+                "bus_log" => $this->game->getCardLogData($busCard),
             ]);
 
             // 4. Backpacker check: does a new BP become eligible?

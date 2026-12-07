@@ -69,8 +69,13 @@ class DrunkardChoice extends GameState
         }
 
         // Move victims to unhappies
+        $victimCards = [];
         foreach ($ids as $vId) {
             $this->game->cards->moveCard($vId, 'unhappies', $playerId);
+            $vCard = $this->game->cards->getCard($vId);
+            if ($vCard) {
+                $victimCards[] = $vCard;
+            }
         }
         
         // Move others to passengers
@@ -82,12 +87,15 @@ class DrunkardChoice extends GameState
         
         // Move bus to departed_buses
         $this->game->cards->moveCard($busId, 'departed_buses', $playerId);
+        $busCard = $this->game->cards->getCard($busId);
         
-        $this->game->bga->notify->all("drunkardVictimsSelected", clienttranslate('${player_name} chooses victims for the Drunkard!'), [
+        $this->game->bga->notify->all("drunkardVictimsSelected", clienttranslate('${player_name} chooses ${victims_log} as victims for the Drunkard on ${bus_log}!'), [
             "player_id" => $playerId,
             "player_name" => $this->game->getPlayerNameById($playerId),
             "victim_ids" => $ids,
+            "victims_log" => $this->game->getCardsLogData($victimCards),
             "bus_id" => $busId,
+            "bus_log" => $this->game->getCardLogData($busCard),
         ]);
         
         return RefillHand::class;

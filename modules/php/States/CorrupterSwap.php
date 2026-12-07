@@ -91,13 +91,17 @@ class CorrupterSwap extends GameState
         $this->game->cards->moveCard($handCardId, $targetLoc, $targetLocArg);
         $this->game->cards->moveCard($targetCardId, 'hand', $playerId);
         
-        $this->game->bga->notify->all("corrupterSwap", clienttranslate('${player_name} uses a Corrupter to swap cards!'), [
+        $handCardAfter = $this->game->cards->getCard($handCardId);
+        $targetCardAfter = $this->game->cards->getCard($targetCardId);
+        $this->game->bga->notify->all("corrupterSwap", clienttranslate('${player_name} uses a Corrupter to swap ${hand_card_log} with ${target_card_log}!'), [
             "player_id" => $playerId,
             "player_name" => $this->game->getPlayerNameById($playerId),
             "hand_card_id" => $handCardId,
-            "hand_card_data" => $this->game->cards->getCard($handCardId),
+            "hand_card_data" => $handCardAfter,
+            "hand_card_log" => $this->game->getCardLogData($handCardAfter),
             "target_card_id" => $targetCardId,
-            "target_card_data" => $this->game->cards->getCard($targetCardId),
+            "target_card_data" => $targetCardAfter,
+            "target_card_log" => $this->game->getCardLogData($targetCardAfter),
             "hand_counts" => $this->game->getPlayerHandCounts($playerId),
         ]);
 

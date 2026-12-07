@@ -145,10 +145,16 @@ class ActiveBus extends GameState
             $this->game->setGameStateValue('round_end_trigger', $playerId);
             $this->game->setGameStateValue('remaining_turns', $playerCount - 1);
 
-            $this->bga->notify->all("roundEndTriggered", clienttranslate('${player_name} cannot play and the Garage is empty! One last turn for everyone else.'), [
+            $revealedHand = array_values($this->game->cards->getCardsInLocation('hand', $playerId));
+            $logMsg = !empty($revealedHand)
+                ? clienttranslate('${player_name} cannot play and the Garage is empty! Hand: ${cards_log}. One last turn for everyone else.')
+                : clienttranslate('${player_name} cannot play and the Garage is empty! One last turn for everyone else.');
+
+            $this->bga->notify->all("roundEndTriggered", $logMsg, [
                 "player_id" => $playerId,
                 "player_name" => $this->game->getPlayerNameById($playerId),
-                "hand" => $this->game->cards->getCardsInLocation('hand', $playerId),
+                "hand" => $revealedHand,
+                "cards_log" => $this->game->getCardsLogData($revealedHand),
             ]);
         } else {
             $this->bga->notify->all("message", clienttranslate('${player_name} also skips their turn as they have no valid moves.'), [
@@ -204,13 +210,18 @@ class ActiveBus extends GameState
 
         $this->game->bga->playerStats->inc('star_abilities_activated', 1, $playerId);
 
-        $this->bga->notify->all("starUsed", clienttranslate('${player_name} uses a Star to activate a bus!'), [
+        $starCard = $this->game->cards->getCard($starId);
+        $busCard = $this->game->cards->getCard($busId);
+
+        $this->bga->notify->all("starUsed", clienttranslate('${player_name} uses ${star_log} to activate ${bus_log}!'), [
             "player_id" => $playerId,
             "player_name" => $this->game->getPlayerNameById($playerId),
             "star_id" => $starId,
-            "star_data" => $this->game->cards->getCard($starId),
+            "star_data" => $starCard,
+            "star_log" => $this->game->getCardLogData($starCard),
             "bus_id" => $busId,
-            "bus_data" => $this->game->cards->getCard($busId),
+            "bus_data" => $busCard,
+            "bus_log" => $this->game->getCardLogData($busCard),
             "from_location" => $bus['card_location'],
             "hand_counts" => $this->game->getPlayerHandCounts($playerId),
         ]);
@@ -261,18 +272,20 @@ class ActiveBus extends GameState
             $this->game->cards->moveCard($cardId, 'platform', $platformCount + 1);
             $card = $this->game->cards->getCard($cardId);
             
-            $this->bga->notify->all("busPlaced", clienttranslate('${player_name} places a bus on the platform'), [
+            $this->bga->notify->all("busPlaced", clienttranslate('${player_name} places ${bus_log} on the platform'), [
                 "player_id" => $playerId,
                 "player_name" => $this->game->getPlayerNameById($playerId),
                 "card_id" => $cardId,
                 "bus_data" => $card, // Formatted Card object
+                "bus_log" => $this->game->getCardLogData($card),
                 "hand_counts" => $this->game->getPlayerHandCounts($playerId),
             ]);
         } else {
-            $this->bga->notify->all("busSelected", clienttranslate('${player_name} selects a bus from the platform'), [
+            $this->bga->notify->all("busSelected", clienttranslate('${player_name} selects ${bus_log} from the platform'), [
                 "player_id" => $playerId,
                 "player_name" => $this->game->getPlayerNameById($playerId),
                 "card_id" => $cardId,
+                "bus_log" => $this->game->getCardLogData($cardRow),
             ]);
         }
 
@@ -334,13 +347,17 @@ class ActiveBus extends GameState
                         $targetLocArg = (int)$targetCard->location_arg;
                         $this->game->cards->moveCard($handCardId, $targetLoc, $targetLocArg);
                         $this->game->cards->moveCard($targetCardId, 'hand', $playerId);
-                        $this->bga->notify->all("corrupterSwap", clienttranslate('${player_name} uses a Corrupter to swap cards!'), [
+                        $handCardAfter = $this->game->cards->getCard($handCardId);
+                        $targetCardAfter = $this->game->cards->getCard($targetCardId);
+                        $this->bga->notify->all("corrupterSwap", clienttranslate('${player_name} uses a Corrupter to swap ${hand_card_log} with ${target_card_log}!'), [
                             "player_id" => $playerId,
                             "player_name" => $this->game->getPlayerNameById($playerId),
                             "hand_card_id" => $handCardId,
-                            "hand_card_data" => $this->game->cards->getCard($handCardId),
+                            "hand_card_data" => $handCardAfter,
+                            "hand_card_log" => $this->game->getCardLogData($handCardAfter),
                             "target_card_id" => $targetCardId,
-                            "target_card_data" => $this->game->cards->getCard($targetCardId),
+                            "target_card_data" => $targetCardAfter,
+                            "target_card_log" => $this->game->getCardLogData($targetCardAfter),
                             "hand_counts" => $this->game->getPlayerHandCounts($playerId),
                         ]);
                         if ($targetLoc === 'in_bus' && $targetLocArg > 0 && !in_array($targetLocArg, $candidateBusIds, true)) {
@@ -357,12 +374,15 @@ class ActiveBus extends GameState
                 $pId = (int)$pId;
                 $this->game->boardPassenger($activeBusId, $pId);
                 $card = $this->game->cards->getCard($pId);
-                $this->bga->notify->all("passengerBoarded", clienttranslate('${player_name} boards a passenger from Waiting Room'), [
+                $activeBusCard = $this->game->cards->getCard($activeBusId);
+                $this->bga->notify->all("passengerBoarded", clienttranslate('${player_name} boards ${passenger_log} from Waiting Room onto ${bus_log}'), [
                     "player_id" => $playerId,
                     "player_name" => $this->game->getPlayerNameById($playerId),
                     "passenger_id" => $pId,
                     "passenger_data" => $card,
+                    "passenger_log" => $this->game->getCardLogData($card),
                     "bus_id" => $activeBusId,
+                    "bus_log" => $this->game->getCardLogData($activeBusCard),
                 ]);
                 $executeSwaps($wrIdx + 1, 0);
             }
@@ -385,12 +405,15 @@ class ActiveBus extends GameState
                 }
                 $this->game->boardPassenger($targetBusId, $pId);
                 $card = $this->game->cards->getCard($pId);
-                $this->bga->notify->all("passengerPlayed", clienttranslate('${player_name} plays a passenger from hand'), [
+                $targetBusCard = $this->game->cards->getCard($targetBusId);
+                $this->bga->notify->all("passengerPlayed", clienttranslate('${player_name} plays ${passenger_log} from hand onto ${bus_log}'), [
                     "player_id" => $playerId,
                     "player_name" => $this->game->getPlayerNameById($playerId),
                     "passenger_id" => $pId,
                     "passenger_data" => $card,
+                    "passenger_log" => $this->game->getCardLogData($card),
                     "bus_id" => $targetBusId,
+                    "bus_log" => $this->game->getCardLogData($targetBusCard),
                     "hand_counts" => $this->game->getPlayerHandCounts($playerId),
                 ]);
                 if ($targetBusId > 0 && !in_array($targetBusId, $candidateBusIds, true)) {
@@ -413,8 +436,13 @@ class ActiveBus extends GameState
                 $busPassengers = $this->game->cards->getCardsInLocation('in_bus', $bId);
                 $busPassengerIds = array_map(fn($p) => (int)$p->id, array_values($busPassengers));
                 $busVictimIds = array_values(array_intersect($drunkardVictims, $busPassengerIds));
+                $victimCards = [];
                 foreach ($busVictimIds as $vId) {
                     $this->game->cards->moveCard($vId, 'unhappies', $playerId);
+                    $vCard = $this->game->cards->getCard($vId);
+                    if ($vCard) {
+                        $victimCards[] = $vCard;
+                    }
                 }
                 $remaining = $this->game->cards->getCardsInLocation('in_bus', $bId);
                 foreach ($remaining as $r) {
@@ -422,6 +450,7 @@ class ActiveBus extends GameState
                     $this->game->bga->playerStats->inc('passengers_departed', 1, $playerId);
                 }
                 $this->game->cards->moveCard($bId, 'departed_buses', $playerId);
+                $busCard = $this->game->cards->getCard($bId);
 
                 // --- RE-ARRANGE PLATFORM ---
                 $platformBuses = $this->game->cards->getCardsInLocation('platform');
@@ -429,12 +458,14 @@ class ActiveBus extends GameState
                     $this->game->cards->moveCard($bus->id, 'platform', $index + 1);
                 }
 
-                $this->bga->notify->all("drunkardVictimsSelected", clienttranslate('${player_name} chooses victims for the Drunkard!'), [
+                $this->bga->notify->all("drunkardVictimsSelected", clienttranslate('${player_name} chooses ${victims_log} as victims for the Drunkard on ${bus_log}!'), [
                     "player_id" => $playerId,
                     "player_name" => $this->game->getPlayerNameById($playerId),
                     "victim_ids" => $busVictimIds,
+                    "victims_log" => $this->game->getCardsLogData($victimCards),
                     "passenger_ids" => array_map(fn($p) => $p->id, array_values($remaining)),
                     "bus_id" => $bId,
+                    "bus_log" => $this->game->getCardLogData($busCard),
                     "platform_buses" => array_values($this->game->cards->getCardsInLocation('platform')),
                 ]);
             }
@@ -458,11 +489,12 @@ class ActiveBus extends GameState
                 $this->game->cards->moveCard($penaltyCardId, 'unhappies', $playerId);
                 Game::DbQuery("UPDATE player SET player_unhappy_points = player_unhappy_points + 1 WHERE player_id = $playerId");
                 $penaltyCard = $this->game->cards->getCard($penaltyCardId);
-                $this->bga->notify->all("penaltyTaken", clienttranslate('${player_name} takes a penalty and moves a card to Unhappies'), [
+                $this->bga->notify->all("penaltyTaken", clienttranslate('${player_name} takes a penalty and moves ${card_log} to Unhappies'), [
                     "player_id" => $playerId,
                     "player_name" => $this->game->getPlayerNameById($playerId),
                     "card_id" => $penaltyCardId,
                     "card_data" => $penaltyCard,
+                    "card_log" => $this->game->getCardLogData($penaltyCard),
                     "new_unhappy_points" => $this->game->getUniqueValueFromDB("SELECT player_unhappy_points FROM player WHERE player_id = $playerId"),
                     "hand_counts" => $this->game->getPlayerHandCounts($playerId),
                 ]);
@@ -479,6 +511,7 @@ class ActiveBus extends GameState
             $currentPassCount = count(array_filter($currentHand, fn($c) => $c->type === 'passenger'));
 
             $validIds = [];
+            $refilledCards = [];
             foreach ($ids as $cardId) {
                 $card = $this->game->cards->getCard($cardId);
                 if (!$card) continue;
@@ -487,21 +520,28 @@ class ActiveBus extends GameState
                         $this->game->cards->moveCard($cardId, 'hand', $playerId);
                         $currentBusCount++;
                         $validIds[] = $cardId;
+                        $refilledCards[] = $card;
                     }
                 } else if ($card->type === 'passenger' && $card->location === 'waiting_room') {
                     if ($currentPassCount < 7) {
                         $this->game->cards->moveCard($cardId, 'hand', $playerId);
                         $currentPassCount++;
                         $validIds[] = $cardId;
+                        $refilledCards[] = $card;
                     }
                 }
             }
             if (!empty($validIds)) {
-                $this->bga->notify->all("handRefilled", clienttranslate('${player_name} refills hand with ${count} cards'), [
+                $refillCount = count($validIds);
+                $logMsg = $refillCount === 1
+                    ? clienttranslate('${player_name} refills hand with 1 card: ${cards_log}')
+                    : clienttranslate('${player_name} refills hand with ${count} cards: ${cards_log}');
+                $this->bga->notify->all("handRefilled", $logMsg, [
                     "player_id" => $playerId,
                     "player_name" => $this->game->getPlayerNameById($playerId),
-                    "count" => count($validIds),
+                    "count" => $refillCount,
                     "card_ids" => $validIds,
+                    "cards_log" => $this->game->getCardsLogData($refilledCards),
                     "hand_counts" => $this->game->getPlayerHandCounts($playerId),
                 ]);
             }
